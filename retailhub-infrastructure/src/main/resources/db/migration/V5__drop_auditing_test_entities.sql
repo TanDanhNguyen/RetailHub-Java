@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS dbo.auditing_test_entities;

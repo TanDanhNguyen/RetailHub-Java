@@ -1,0 +1,19 @@
+spring:
+  config:
+    activate:
+      on-profile: local
+
+logging:
+  level:
+    root: INFO
+    com.retailhub: DEBUG
+    org.springframework.web: INFO
+    com.zaxxer.hikari: DEBUG
+
+server:
+  error:
+    include-message: always
+
+retailhub:
+  profile:
+    active: local

@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS dbo.flyway_migration_check;

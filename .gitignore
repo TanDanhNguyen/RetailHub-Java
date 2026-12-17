@@ -1,0 +1,17 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local configuration overrides
+application-local-secrets.yml
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/
+
+# Build output
+target/
