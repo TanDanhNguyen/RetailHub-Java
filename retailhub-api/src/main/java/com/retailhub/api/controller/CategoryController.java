@@ -3,6 +3,7 @@ package com.retailhub.api.controller;
 
 import com.retailhub.api.dto.request.category.CategoryCreateApiRequest;
 import com.retailhub.api.dto.request.category.CategoryUpdateApiRequest;
+import com.retailhub.api.response.ApiErrorResponse;
 import com.retailhub.api.response.ApiResponse;
 import com.retailhub.application.dto.request.category.CreateCategoryRequest;
 import com.retailhub.application.dto.request.category.UpdateCategoryRequest;
@@ -22,6 +23,17 @@ import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Tag(
+        name = "Categories",
+        description = "APIs for managing product categories"
+)
 @RestController
 @RequestMapping("/api/v1/categories")
 public class CategoryController {
@@ -34,6 +46,31 @@ public class CategoryController {
         this.categoryService = categoryService;
     }
 
+    @Operation(
+            summary = "Create a category",
+            description = "Creates a new product category"
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "201",
+                    description = "Category created successfully",
+                    useReturnTypeSchema = true
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request data",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Category name already exists",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            )
+    })
     @PostMapping
     public ResponseEntity<ApiResponse<CategoryResponse>> create(
             @Valid @RequestBody CategoryCreateApiRequest request
@@ -53,6 +90,24 @@ public class CategoryController {
                 ));
     }
 
+    @Operation(
+            summary = "Get category by ID",
+            description = "Retrieves a product category using its ID"
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "Category retrieved successfully",
+                    useReturnTypeSchema = true
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            )
+    })
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<CategoryResponse>> getById(
             @PathVariable Long id
@@ -64,12 +119,50 @@ public class CategoryController {
         );
     }
 
+    @Operation(
+            summary = "Search categories",
+            description = """
+                Retrieves categories with pagination, sorting and filtering.
+                Supports filtering by active status.
+                """
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "Categories retrieved successfully",
+                    useReturnTypeSchema = true
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid search parameters",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            )
+    })
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<CategoryResponse>>> search(
+
+            @Parameter(description = "Zero-based page number", example = "0")
             @RequestParam(name = "page", defaultValue = "0") int page,
+
+            @Parameter(description = "Number of items per page", example = "10")
             @RequestParam(name = "size", defaultValue = "10") int size,
+
+            @Parameter(
+                    description = "Field used for sorting",
+                    example = "createdAt"
+            )
             @RequestParam(name = "sortBy", defaultValue = "createdAt") String sortBy,
-            @RequestParam(name = "sortDirection", defaultValue = "DESC") SortDirection sortDirection,
+
+            @Parameter(
+                    description = "Sorting direction: ASC or DESC",
+                    example = "DESC"
+            )
+            @RequestParam(name = "sortDirection", defaultValue = "DESC")
+            SortDirection sortDirection,
+
+            @Parameter(description = "Filter by active status", example = "true")
             @RequestParam(name = "active", required = false) Boolean active
     ) {
         PageRequest pageRequest = new PageRequest(
@@ -95,6 +188,38 @@ public class CategoryController {
         );
     }
 
+    @Operation(
+            summary = "Update a category",
+            description = "Updates the information of an existing product category"
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "Category updated successfully",
+                    useReturnTypeSchema = true
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request data",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Category name already exists",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            )
+    })
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<CategoryResponse>> update(
             @PathVariable Long id,
@@ -112,6 +237,24 @@ public class CategoryController {
                 ApiResponse.success("Category updated successfully", response)
         );
     }
+
+    @Operation(
+            summary = "Deactivate a category",
+            description = "Deactivates a category without physically deleting its database record"
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Category deactivated successfully"
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(
+                            schema = @Schema(implementation = ApiErrorResponse.class)
+                    )
+            )
+    })
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deactivate(
