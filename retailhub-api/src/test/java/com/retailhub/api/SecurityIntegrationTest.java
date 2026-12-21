@@ -104,13 +104,101 @@ class SecurityIntegrationTest {
                 .expectStatus().isForbidden();
     }
 
+
+    @Test
+    void shouldAllowManagerAccessToManagerEndpoint() {
+        String token = createAccessToken("MANAGER");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/manager")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .isEqualTo("Manager access granted");
+    }
+
+    @Test
+    void shouldAllowAdminAccessToManagerEndpoint() {
+        String token = createAccessToken("ADMIN");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/manager")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .isEqualTo("Manager access granted");
+    }
+
+    @Test
+    void shouldRejectUserWithoutRolesFromAdminEndpoint() {
+        String token = createAccessToken(Set.of());
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/admin")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    void shouldRejectUserWithoutRolesFromManagerEndpoint() {
+        String token = createAccessToken(Set.of());
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/manager")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    void shouldAllowAuthenticatedUserWithoutRolesToProtectedEndpoint() {
+        String token = createAccessToken(Set.of());
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/protected")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .isEqualTo("Authenticated successfully");
+    }
+
+    @Test
+    void shouldRejectUnknownRoleFromAdminEndpoint() {
+        String token = createAccessToken("UNKNOWN");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/admin")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    void shouldRejectUnknownRoleFromManagerEndpoint() {
+        String token = createAccessToken("UNKNOWN");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/manager")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
     private String createAccessToken(String role) {
+        return createAccessToken(Set.of(role));
+    }
+
+    private String createAccessToken(Set<String> roles) {
         AuthenticatedUser user = new AuthenticatedUser(
                 1L,
                 "testuser",
                 "testuser@retailhub.local",
                 "Test User",
-                Set.of(role)
+                roles
         );
 
         return accessTokenProvider.generateToken(user);

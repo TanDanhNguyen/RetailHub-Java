@@ -1,13 +1,14 @@
+
 package com.retailhub.api.config;
 
+import com.retailhub.api.exception.ApiErrorResponseWriter;
 import com.retailhub.api.security.JwtAuthenticationFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -23,33 +24,27 @@ public class SecurityConfig {
     @Order(2)
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JwtAuthenticationFilter jwtAuthenticationFilter
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            ApiErrorResponseWriter apiErrorResponseWriter
     ) throws Exception {
-
         http
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
-                        )
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
-
                 .csrf(AbstractHttpConfigurer::disable)
-
                 .authorizeHttpRequests(auth -> auth
 
-                        // Public health endpoints
+                        // Public endpoints
                         .requestMatchers(
                                 "/api/v1/health",
                                 "/api/v1/application/info"
                         ).permitAll()
 
-                        // Public authentication endpoints
                         .requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh"
                         ).permitAll()
 
-                        // Public Actuator endpoints
                         .requestMatchers(
                                 "/actuator/health",
                                 "/actuator/health/**",
@@ -58,7 +53,6 @@ public class SecurityConfig {
                                 "/actuator/metrics/**"
                         ).permitAll()
 
-                        // Swagger / OpenAPI
                         .requestMatchers(
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
@@ -68,6 +62,12 @@ public class SecurityConfig {
                         // Product authorization
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/v1/products",
+                                "/api/v1/products/**"
+                        ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.HEAD,
                                 "/api/v1/products",
                                 "/api/v1/products/**"
                         ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
@@ -96,7 +96,56 @@ public class SecurityConfig {
                                 "/api/v1/products/**"
                         ).hasRole("ADMIN")
 
-                        // Test-only endpoints that do not require authentication
+                        // Deny unsupported Product HTTP methods
+                        .requestMatchers(
+                                "/api/v1/products",
+                                "/api/v1/products/**"
+                        ).denyAll()
+
+                        // Category authorization
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.HEAD,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).hasRole("ADMIN")
+
+                        // Deny unsupported Category HTTP methods
+                        .requestMatchers(
+                                "/api/v1/categories",
+                                "/api/v1/categories/**"
+                        ).denyAll()
+
+                        // Test-only endpoints
                         .requestMatchers(
                                 "/api/v1/test-exceptions/**",
                                 "/api/v1/test-products",
@@ -107,41 +156,40 @@ public class SecurityConfig {
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
-
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
                 )
-
-        .exceptionHandling(exception -> exception
-                .authenticationEntryPoint((request, response, authException) -> {
-                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                    response.setContentType("application/json");
-                    response.getWriter().write(
-                            """
-                            {
-                                "status": 401,
-                                "error": "Unauthorized",
-                                "message": "Authentication is required"
-                            }
-                            """
-                    );
-                })
-                .accessDeniedHandler((request, response, accessDeniedException) -> {
-                    response.setStatus(HttpStatus.FORBIDDEN.value());
-                    response.setContentType("application/json");
-                    response.getWriter().write(
-                            """
-                            {
-                                "status": 403,
-                                "error": "Forbidden",
-                                "message": "Access denied"
-                            }
-                            """
-                    );
-                })
-        );
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint((request, response, authException) ->
+                                apiErrorResponseWriter.write(
+                                        request,
+                                        response,
+                                        HttpStatus.UNAUTHORIZED,
+                                        "Authentication is required"
+                                )
+                        )
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                apiErrorResponseWriter.write(
+                                        request,
+                                        response,
+                                        HttpStatus.FORBIDDEN,
+                                        "You do not have permission to access this resource"
+                                )
+                        )
+                );
 
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(
+            JwtAuthenticationFilter filter
+    ) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+        return registration;
     }
 }

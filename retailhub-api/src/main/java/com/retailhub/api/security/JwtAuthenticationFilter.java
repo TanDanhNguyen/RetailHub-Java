@@ -1,5 +1,6 @@
 package com.retailhub.api.security;
 
+import com.retailhub.api.exception.ApiErrorResponseWriter;
 import com.retailhub.application.dto.authentication.AuthenticatedUser;
 import com.retailhub.application.security.AccessTokenProvider;
 import jakarta.servlet.FilterChain;
@@ -7,6 +8,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -23,8 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final AccessTokenProvider accessTokenProvider;
 
-    public JwtAuthenticationFilter(AccessTokenProvider accessTokenProvider) {
+    private final ApiErrorResponseWriter apiErrorResponseWriter;
+
+    public JwtAuthenticationFilter(
+            AccessTokenProvider accessTokenProvider,
+            ApiErrorResponseWriter apiErrorResponseWriter
+    ) {
         this.accessTokenProvider = accessTokenProvider;
+        this.apiErrorResponseWriter = apiErrorResponseWriter;
     }
 
     @Override
@@ -51,11 +59,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token.isBlank() || !accessTokenProvider.validateToken(token)) {
             SecurityContextHolder.clearContext();
 
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
+            apiErrorResponseWriter.write(
+                    request,
+                    response,
+                    HttpStatus.UNAUTHORIZED,
                     "Invalid or expired access token"
             );
-
             return;
         }
 
@@ -76,15 +85,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authentication);
 
         } catch (RuntimeException exception) {
-            SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
 
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Invalid access token"
-            );
-
-            return;
-        }
+        apiErrorResponseWriter.write(
+                request,
+                response,
+                HttpStatus.UNAUTHORIZED,
+                "Invalid access token"
+        );
+        return;
+    }
 
         filterChain.doFilter(request, response);
     }

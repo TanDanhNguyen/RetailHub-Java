@@ -72,7 +72,8 @@ public class JwtAccessTokenProvider implements AccessTokenProvider {
         }
 
         try {
-            parseClaims(token);
+            Claims claims = parseClaims(token);
+            toAuthenticatedUser(claims);
             return true;
         } catch (JwtException | IllegalArgumentException exception) {
             return false;
@@ -88,22 +89,33 @@ public class JwtAccessTokenProvider implements AccessTokenProvider {
 
     @Override
     public AuthenticatedUser getAuthenticatedUser(String token) {
-        Claims claims = parseClaims(token);
+        return toAuthenticatedUser(parseClaims(token));
+    }
 
-        Number userId = claims.get("userId", Number.class);
-        String username = claims.get("username", String.class);
-        String email = claims.get("email", String.class);
-        String fullName = claims.get("fullName", String.class);
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .verifyWith(signingKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
 
-        List<?> roleClaims = claims.get("roles", List.class);
+    private AuthenticatedUser toAuthenticatedUser(Claims claims) {
+        Number userId = claims.get(CLAIM_USER_ID, Number.class);
+        String username = claims.get(CLAIM_USERNAME, String.class);
+        String email = claims.get(CLAIM_EMAIL, String.class);
+        String fullName = claims.get(CLAIM_FULL_NAME, String.class);
+
+        List<?> roleClaims = claims.get(CLAIM_ROLES, List.class);
 
         if (userId == null
-                || username == null
-                || email == null
-                || fullName == null
+                || userId.longValue() <= 0
+                || username == null || username.isBlank()
+                || email == null || email.isBlank()
+                || fullName == null || fullName.isBlank()
                 || roleClaims == null) {
             throw new IllegalArgumentException(
-                    "JWT does not contain required user claims"
+                    "JWT does not contain valid user claims"
             );
         }
 
@@ -126,13 +138,5 @@ public class JwtAccessTokenProvider implements AccessTokenProvider {
                 fullName,
                 roles
         );
-    }
-
-    private Claims parseClaims(String token) {
-        return Jwts.parser()
-                .verifyWith(signingKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
     }
 }
