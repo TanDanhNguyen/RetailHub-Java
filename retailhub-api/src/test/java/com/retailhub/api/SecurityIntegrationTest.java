@@ -1,29 +1,29 @@
-
 package com.retailhub.api;
 
-import com.retailhub.api.config.SecurityTestConfig;
+import com.retailhub.application.dto.authentication.AuthenticatedUser;
+import com.retailhub.application.security.AccessTokenProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.util.Set;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
 )
 @AutoConfigureRestTestClient
 @ActiveProfiles("test")
-@Import(SecurityTestConfig.class)
 class SecurityIntegrationTest {
 
     @Autowired
     private RestTestClient restTestClient;
+
+    @Autowired
+    private AccessTokenProvider accessTokenProvider;
 
     @Test
     void shouldAllowAccessToPublicEndpointWithoutAuthentication() {
@@ -42,18 +42,26 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void shouldAllowAccessToProtectedEndpointWithValidCredentials() {
-        String credentials = Base64.getEncoder()
-                .encodeToString(
-                        "testuser:testpassword"
-                                .getBytes(StandardCharsets.UTF_8)
-                );
+    void shouldRejectProtectedEndpointWithInvalidJwt() {
+        restTestClient.get()
+                .uri("/api/v1/test-security/protected")
+                .header(
+                        HttpHeaders.AUTHORIZATION,
+                        "Bearer invalid-token"
+                )
+                .exchange()
+                .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void shouldAllowAccessToProtectedEndpointWithValidJwt() {
+        String token = createAccessToken("STAFF");
 
         restTestClient.get()
                 .uri("/api/v1/test-security/protected")
                 .header(
                         HttpHeaders.AUTHORIZATION,
-                        "Basic " + credentials
+                        "Bearer " + token
                 )
                 .exchange()
                 .expectStatus().isOk()
@@ -62,20 +70,49 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void shouldRejectProtectedEndpointWithInvalidCredentials() {
-        String credentials = Base64.getEncoder()
-                .encodeToString(
-                        "testuser:wrongpassword"
-                                .getBytes(StandardCharsets.UTF_8)
-                );
+    void shouldRejectStaffAccessToAdminEndpoint() {
+        String token = createAccessToken("STAFF");
 
         restTestClient.get()
-                .uri("/api/v1/test-security/protected")
-                .header(
-                        HttpHeaders.AUTHORIZATION,
-                        "Basic " + credentials
-                )
+                .uri("/api/v1/test-security/admin")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .exchange()
-                .expectStatus().isUnauthorized();
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    void shouldAllowAdminAccessToAdminEndpoint() {
+        String token = createAccessToken("ADMIN");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/admin")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .isEqualTo("Admin access granted");
+    }
+
+    @Test
+    void shouldRejectStaffAccessToManagerEndpoint() {
+        String token = createAccessToken("STAFF");
+
+        restTestClient.get()
+                .uri("/api/v1/test-security/manager")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    private String createAccessToken(String role) {
+        AuthenticatedUser user = new AuthenticatedUser(
+                1L,
+                "testuser",
+                "testuser@retailhub.local",
+                "Test User",
+                Set.of(role)
+        );
+
+        return accessTokenProvider.generateToken(user);
     }
 }

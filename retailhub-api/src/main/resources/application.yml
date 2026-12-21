@@ -73,8 +73,8 @@ retailhub:
     version: 1.0.0
     environment: ${APP_ENV:local}
 
-security:
-  jwt:
-    secret: ${JWT_SECRET}
-    expiration: ${JWT_EXPIRATION:900000}
-    refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      expiration: ${JWT_EXPIRATION:900000}
+      refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
