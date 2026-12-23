@@ -7,11 +7,7 @@ import com.retailhub.application.dto.command.order.AddOrderItemCommand;
 import com.retailhub.application.dto.command.order.CreateOrderCommand;
 import com.retailhub.application.dto.command.order.RemoveOrderItemCommand;
 import com.retailhub.application.dto.response.order.OrderResponse;
-import com.retailhub.application.port.input.order.AddOrderItemUseCase;
-import com.retailhub.application.port.input.order.CreateOrderUseCase;
-import com.retailhub.application.port.input.order.GetCustomerOrdersUseCase;
-import com.retailhub.application.port.input.order.GetOrderUseCase;
-import com.retailhub.application.port.input.order.RemoveOrderItemUseCase;
+import com.retailhub.application.port.input.order.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,19 +28,22 @@ public class OrderController {
     private final RemoveOrderItemUseCase removeOrderItemUseCase;
     private final GetOrderUseCase getOrderUseCase;
     private final GetCustomerOrdersUseCase getCustomerOrdersUseCase;
+    private final ConfirmOrderUseCase confirmOrderUseCase;
 
     public OrderController(
             CreateOrderUseCase createOrderUseCase,
             AddOrderItemUseCase addOrderItemUseCase,
             RemoveOrderItemUseCase removeOrderItemUseCase,
             GetOrderUseCase getOrderUseCase,
-            GetCustomerOrdersUseCase getCustomerOrdersUseCase
+            GetCustomerOrdersUseCase getCustomerOrdersUseCase,
+            ConfirmOrderUseCase confirmOrderUseCase
     ) {
         this.createOrderUseCase = createOrderUseCase;
         this.addOrderItemUseCase = addOrderItemUseCase;
         this.removeOrderItemUseCase = removeOrderItemUseCase;
         this.getOrderUseCase = getOrderUseCase;
         this.getCustomerOrdersUseCase = getCustomerOrdersUseCase;
+        this.confirmOrderUseCase = confirmOrderUseCase;
     }
 
     @PostMapping
@@ -108,6 +107,22 @@ public class OrderController {
 
         return ResponseEntity.ok(
                 ApiResponse.success("Order item added successfully", response)
+        );
+    }
+
+    @PostMapping("/{id}/confirm")
+    @Operation(summary = "Confirm order and issue inventory")
+    public ResponseEntity<ApiResponse<OrderResponse>> confirmOrder(
+            @Parameter(description = "Order ID", example = "1")
+            @PathVariable("id") Long id
+    ) {
+        OrderResponse response = confirmOrderUseCase.confirmOrder(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Order confirmed successfully",
+                        response
+                )
         );
     }
 

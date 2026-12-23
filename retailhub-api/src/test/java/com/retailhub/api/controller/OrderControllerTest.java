@@ -2,11 +2,7 @@ package com.retailhub.api.controller;
 
 import com.retailhub.application.dto.response.order.OrderItemResponse;
 import com.retailhub.application.dto.response.order.OrderResponse;
-import com.retailhub.application.port.input.order.AddOrderItemUseCase;
-import com.retailhub.application.port.input.order.CreateOrderUseCase;
-import com.retailhub.application.port.input.order.GetCustomerOrdersUseCase;
-import com.retailhub.application.port.input.order.GetOrderUseCase;
-import com.retailhub.application.port.input.order.RemoveOrderItemUseCase;
+import com.retailhub.application.port.input.order.*;
 import com.retailhub.domain.order.OrderStatus;
 
 import org.junit.jupiter.api.Test;
@@ -47,6 +43,9 @@ class OrderControllerTest {
 
     @MockitoBean
     private GetCustomerOrdersUseCase getCustomerOrdersUseCase;
+
+    @MockitoBean
+    private ConfirmOrderUseCase confirmOrderUseCase;
 
     private OrderResponse createOrderResponse() {
         OrderItemResponse item = new OrderItemResponse(

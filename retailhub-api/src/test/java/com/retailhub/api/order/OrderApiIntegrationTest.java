@@ -1,12 +1,15 @@
 package com.retailhub.api.order;
 
 import com.retailhub.api.RetailHubApplication;
-import com.retailhub.application.port.output.repository.CategoryRepository;
-import com.retailhub.application.port.output.repository.OrderRepository;
-import com.retailhub.application.port.output.repository.ProductRepository;
+import com.retailhub.application.port.output.repository.*;
 import com.retailhub.domain.entity.Category;
+import com.retailhub.domain.entity.Inventory;
 import com.retailhub.domain.entity.Product;
+import com.retailhub.domain.entity.Warehouse;
+import com.retailhub.domain.enums.StockMovementType;
 import com.retailhub.domain.order.Order;
+import com.retailhub.domain.order.OrderItem;
+import com.retailhub.domain.order.OrderStatus;
 import com.retailhub.domain.valueobject.Money;
 
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,15 @@ class OrderApiIntegrationTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private InventoryRepository inventoryRepository;
+
+    @Autowired
+    private WarehouseRepository warehouseRepository;
+
+    @Autowired
+    private StockMovementRepository stockMovementRepository;
 
     @Test
     void shouldCreateOrderSuccessfully() throws Exception {
@@ -286,6 +298,25 @@ class OrderApiIntegrationTest {
         return findOrderByCustomerId(customerId);
     }
 
+    private Order createPendingOrderWithItem(
+            Product product,
+            int quantity
+    ) throws Exception {
+        Order order = createOrder(uniqueCustomerId());
+
+        order.addItem(new OrderItem(
+                product.getId(),
+                product.getSku(),
+                product.getName(),
+                product.getPrice(),
+                quantity
+        ));
+
+        order.submit();
+
+        return orderRepository.save(order);
+    }
+
     @Test
     void shouldReturnConflictWhenAddingInactiveProduct() throws Exception {
         Order order = createOrder(uniqueCustomerId());
@@ -308,6 +339,130 @@ class OrderApiIntegrationTest {
                                 .content(request)
                 )
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void shouldConfirmOrderAndIssueInventorySuccessfully() throws Exception {
+        // Arrange
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 2);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 10)
+        );
+
+        // Act & Assert
+        mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", order.getId())
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(order.getId()))
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+
+        // Verify order
+        Order confirmedOrder = orderRepository.findById(order.getId())
+                .orElseThrow();
+
+        assertThat(confirmedOrder.getStatus())
+                .isEqualTo(OrderStatus.CONFIRMED);
+
+        // Verify inventory
+        Inventory updatedInventory = inventoryRepository
+                .findByProductIdAndWarehouseId(
+                        product.getId(),
+                        warehouse.getId()
+                )
+                .orElseThrow();
+
+        assertThat(updatedInventory.getQuantity()).isEqualTo(8);
+
+        // Verify stock movement
+        assertThat(stockMovementRepository.findByProductId(product.getId()))
+                .anySatisfy(movement -> {
+                    assertThat(movement.getType())
+                            .isEqualTo(StockMovementType.OUT);
+                    assertThat(movement.getQuantityChange()).isEqualTo(-2);
+                    assertThat(movement.getQuantityAfter()).isEqualTo(8);
+                });
+    }
+
+    @Test
+    void shouldReturnConflictWhenInventoryIsInsufficient() throws Exception {
+        // Arrange
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 5);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 2)
+        );
+
+        // Act & Assert
+        mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", order.getId())
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andExpect(status().isConflict());
+
+        // Order must remain PENDING
+        Order unchangedOrder = orderRepository.findById(order.getId())
+                .orElseThrow();
+
+        assertThat(unchangedOrder.getStatus())
+                .isEqualTo(OrderStatus.PENDING);
+
+        // Inventory must remain unchanged
+        Inventory unchangedInventory = inventoryRepository
+                .findByProductIdAndWarehouseId(
+                        product.getId(),
+                        warehouse.getId()
+                )
+                .orElseThrow();
+
+        assertThat(unchangedInventory.getQuantity()).isEqualTo(2);
+
+        // No stock movement should be created
+        assertThat(stockMovementRepository.findByProductId(product.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenConfirmingNonExistingOrder()
+            throws Exception {
+
+        mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", Long.MAX_VALUE)
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andExpect(status().isNotFound());
+    }
+    @Test
+    void shouldReturnConflictWhenInventoryDoesNotExist()
+            throws Exception {
+
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 2);
+
+        mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", order.getId())
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andExpect(status().isConflict());
+
+        Order unchangedOrder = orderRepository.findById(order.getId())
+                .orElseThrow();
+
+        assertThat(unchangedOrder.getStatus())
+                .isEqualTo(OrderStatus.PENDING);
+
+        assertThat(stockMovementRepository.findByProductId(product.getId()))
+                .isEmpty();
     }
 
     private Order findOrderByCustomerId(Long customerId) {

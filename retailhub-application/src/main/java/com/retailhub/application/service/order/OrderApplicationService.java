@@ -6,9 +6,12 @@ import com.retailhub.application.dto.command.order.RemoveOrderItemCommand;
 import com.retailhub.application.dto.response.order.OrderResponse;
 import com.retailhub.application.mapper.order.OrderApplicationMapper;
 import com.retailhub.application.port.input.order.*;
-import com.retailhub.application.port.output.repository.OrderRepository;
-import com.retailhub.application.port.output.repository.ProductRepository;
+import com.retailhub.application.port.output.repository.*;
+import com.retailhub.domain.entity.Inventory;
 import com.retailhub.domain.entity.Product;
+import com.retailhub.domain.entity.StockMovement;
+import com.retailhub.domain.entity.Warehouse;
+import com.retailhub.domain.enums.StockMovementType;
 import com.retailhub.domain.exception.BusinessException;
 import com.retailhub.domain.exception.ResourceNotFoundException;
 import com.retailhub.domain.order.Order;
@@ -24,20 +27,30 @@ public class OrderApplicationService implements
         AddOrderItemUseCase,
         RemoveOrderItemUseCase,
         GetOrderUseCase,
-        GetCustomerOrdersUseCase {
+        GetCustomerOrdersUseCase,
+        ConfirmOrderUseCase{
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final OrderApplicationMapper mapper;
+    private final WarehouseRepository warehouseRepository;
+    private final InventoryRepository inventoryRepository;
+    private final StockMovementRepository stockMovementRepository;
 
     public OrderApplicationService(
             OrderRepository orderRepository,
             ProductRepository productRepository,
-            OrderApplicationMapper mapper
+            OrderApplicationMapper mapper,
+            WarehouseRepository warehouseRepository,
+            InventoryRepository inventoryRepository,
+            StockMovementRepository stockMovementRepository
     ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.mapper = mapper;
+        this.warehouseRepository = warehouseRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.stockMovementRepository = stockMovementRepository;
     }
 
     @Override
@@ -111,6 +124,63 @@ public class OrderApplicationService implements
                 .stream()
                 .map(mapper::toResponse)
                 .toList();
+    }
+    @Override
+    @Transactional
+    public OrderResponse confirmOrder(Long orderId) {
+        Order order = findOrder(orderId);
+
+        // Validate order state before changing inventory.
+        order.confirm();
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow(() -> new BusinessException(
+                        "Default warehouse MAIN was not found"
+                ));
+
+        if (!warehouse.isActive()) {
+            throw new BusinessException(
+                    "Default warehouse MAIN is inactive"
+            );
+        }
+
+        for (OrderItem item : order.getItems()) {
+            Inventory inventory = inventoryRepository
+                    .findByProductIdAndWarehouseId(
+                            item.getProductId(),
+                            warehouse.getId()
+                    )
+                    .orElseThrow(() -> new BusinessException(
+                            "Insufficient inventory for product: "
+                                    + item.getProductId()
+                    ));
+
+            try {
+                inventory.issue(item.getQuantity());
+            } catch (IllegalArgumentException exception) {
+                throw new BusinessException(
+                        "Insufficient inventory for product: "
+                                + item.getProductId()
+                );
+            }
+
+            Inventory savedInventory = inventoryRepository.save(inventory);
+
+            StockMovement movement = StockMovement.create(
+                    item.getProductId(),
+                    warehouse.getId(),
+                    StockMovementType.OUT,
+                    -item.getQuantity(),
+                    savedInventory.getQuantity(),
+                    "Order confirmation: " + order.getOrderNumber()
+            );
+
+            stockMovementRepository.save(movement);
+        }
+
+        Order savedOrder = orderRepository.save(order);
+
+        return mapper.toResponse(savedOrder);
     }
 
 
