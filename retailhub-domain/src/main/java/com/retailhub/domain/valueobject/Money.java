@@ -60,6 +60,13 @@ public record Money(
                 currency
         );
     }
+    public Money multiply(int multiplier) {
+        return new Money(
+                amount.multiply(BigDecimal.valueOf(multiplier)),
+                currency
+        );
+    }
+
 
     public boolean isPositive() {
         return amount.compareTo(BigDecimal.ZERO) > 0;

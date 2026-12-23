@@ -1,8 +1,6 @@
-
 package com.retailhub.infrastructure.persistence.adapter;
 
-import com.retailhub.common.pagination.PageRequest;
-import com.retailhub.common.pagination.PageResult;
+
 import com.retailhub.domain.entity.Category;
 import com.retailhub.infrastructure.persistence.entity.CategoryJpaEntity;
 import com.retailhub.infrastructure.persistence.mapper.CategoryMapper;
@@ -12,11 +10,7 @@ import jakarta.persistence.EntityNotFoundException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentMatchers;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
+
 
 import java.util.Optional;
 

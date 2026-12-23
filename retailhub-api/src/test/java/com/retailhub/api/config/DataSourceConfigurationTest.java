@@ -1,4 +1,3 @@
-
 package com.retailhub.api.config;
 
 import com.zaxxer.hikari.HikariDataSource;
