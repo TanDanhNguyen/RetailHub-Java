@@ -61,13 +61,12 @@ class ProductApplicationServiceTest {
                 "SKU-001",
                 "Laptop",
                 "Business laptop",
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         ProductResponse expected = new ProductResponse(
                 1L, 1L, "SKU-001", "Laptop", "Business laptop",
-                new BigDecimal("1500.00"), "USD", 10, true
+                new BigDecimal("1500.00"), "USD", true
         );
 
         when(categoryRepository.findById(1L))
@@ -85,7 +84,7 @@ class ProductApplicationServiceTest {
         ProductResponse result = service.create(
                 new CreateProductRequest(
                         1L, "SKU-001", "Laptop", "Business laptop",
-                        new BigDecimal("1500.00"), "USD", 10
+                        new BigDecimal("1500.00"), "USD"
                 )
         );
 
@@ -105,7 +104,7 @@ class ProductApplicationServiceTest {
         assertThatThrownBy(() -> service.create(
                 new CreateProductRequest(
                         1L, "SKU-001", "Laptop", null,
-                        new BigDecimal("1500.00"), "USD", 10
+                        new BigDecimal("1500.00"), "USD"
                 )
         )).isInstanceOf(DuplicateResourceException.class);
 
@@ -120,7 +119,7 @@ class ProductApplicationServiceTest {
         assertThatThrownBy(() -> service.create(
                 new CreateProductRequest(
                         1L, "SKU-001", "Laptop", null,
-                        new BigDecimal("1500.00"), "USD", 10
+                        new BigDecimal("1500.00"), "USD"
                 )
         )).isInstanceOf(ResourceNotFoundException.class);
 
@@ -132,7 +131,7 @@ class ProductApplicationServiceTest {
         assertThatThrownBy(() -> service.create(
                 new CreateProductRequest(
                         1L, "SKU-001", "Laptop", null,
-                        BigDecimal.ZERO, "USD", 10
+                        BigDecimal.ZERO, "USD"
                 )
         )).isInstanceOf(IllegalArgumentException.class);
 
@@ -144,12 +143,12 @@ class ProductApplicationServiceTest {
         Product product = Product.reconstitute(
                 1L, 1L, "SKU-001", "Laptop", null,
                 Money.of(new BigDecimal("1500.00"), "USD"),
-                10, true
+                 true
         );
 
         ProductResponse expected = new ProductResponse(
                 1L, 1L, "SKU-001", "Laptop", null,
-                new BigDecimal("1500.00"), "USD", 10, true
+                new BigDecimal("1500.00"), "USD",  true
         );
 
         when(productRepository.findById(1L))
@@ -175,7 +174,7 @@ class ProductApplicationServiceTest {
         Product product = Product.reconstitute(
                 1L, 1L, "SKU-001", "Laptop", null,
                 Money.of(new BigDecimal("1500.00"), "USD"),
-                10, true
+                true
         );
 
         when(productRepository.findById(1L))
@@ -195,18 +194,18 @@ class ProductApplicationServiceTest {
         Product existing = Product.reconstitute(
                 1L, 1L, "SKU-001", "Old Laptop", null,
                 Money.of(new BigDecimal("1000.00"), "USD"),
-                5, true
+                 true
         );
 
         Product saved = Product.reconstitute(
                 1L, 1L, "SKU-001", "New Laptop", "Updated",
                 Money.of(new BigDecimal("1800.00"), "USD"),
-                20, true
+                 true
         );
 
         ProductResponse expected = new ProductResponse(
                 1L, 1L, "SKU-001", "New Laptop", "Updated",
-                new BigDecimal("1800.00"), "USD", 20, true
+                new BigDecimal("1800.00"), "USD",  true
         );
 
         when(productRepository.findById(1L))
@@ -225,7 +224,7 @@ class ProductApplicationServiceTest {
                 1L,
                 new UpdateProductRequest(
                         1L, "New Laptop", "Updated",
-                        new BigDecimal("1800.00"), "USD", 20
+                        new BigDecimal("1800.00"), "USD"
                 )
         );
 
@@ -243,13 +242,12 @@ class ProductApplicationServiceTest {
                 "Laptop",
                 "Business laptop",
                 Money.of(new BigDecimal("1500.00"), "USD"),
-                10,
                 true
         );
 
         ProductResponse expected = new ProductResponse(
                 1L, 1L, "SKU-001", "Laptop", "Business laptop",
-                new BigDecimal("1500.00"), "USD", 10, true
+                new BigDecimal("1500.00"), "USD", true
         );
 
         ProductSearchCriteria criteria = new ProductSearchCriteria(

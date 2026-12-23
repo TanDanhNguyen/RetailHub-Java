@@ -34,7 +34,6 @@ class CreateProductRequestTest {
                 "Laptop",
                 "LAPTOP-001",
                 new BigDecimal("1500.00"),
-                10,
                 1L
         );
 
@@ -49,7 +48,6 @@ class CreateProductRequestTest {
                 "   ",
                 "LAPTOP-001",
                 new BigDecimal("1500.00"),
-                10,
                 1L
         );
 
@@ -65,7 +63,6 @@ class CreateProductRequestTest {
                 "Laptop",
                 "LAPTOP-001",
                 BigDecimal.ZERO,
-                10,
                 1L
         );
 
@@ -76,28 +73,11 @@ class CreateProductRequestTest {
     }
 
     @Test
-    void shouldFailWhenStockQuantityIsNegative() {
-        var request = new CreateProductRequest(
-                "Laptop",
-                "LAPTOP-001",
-                new BigDecimal("1500.00"),
-                -1,
-                1L
-        );
-
-        var violations = validator.validate(request);
-
-        assertThat(violations)
-                .anyMatch(v -> v.getPropertyPath().toString().equals("stockQuantity"));
-    }
-
-    @Test
     void shouldFailWhenCategoryIdIsZero() {
         var request = new CreateProductRequest(
                 "Laptop",
                 "LAPTOP-001",
                 new BigDecimal("1500.00"),
-                10,
                 0L
         );
 

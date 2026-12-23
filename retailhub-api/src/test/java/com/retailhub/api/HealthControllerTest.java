@@ -193,7 +193,6 @@ class HealthControllerTest {
                 "name": "Laptop Dell",
                 "sku": "DELL-001",
                 "price": 1500.00,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -219,7 +218,6 @@ class HealthControllerTest {
                 "name": "",
                 "sku": "DELL-001",
                 "price": 1500.00,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -246,7 +244,6 @@ class HealthControllerTest {
             {
                 "sku": "DELL-001",
                 "price": 1500.00,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -269,7 +266,6 @@ class HealthControllerTest {
                 "name": "Laptop Dell",
                 "sku": "DELL-001",
                 "price": null,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -297,30 +293,6 @@ class HealthControllerTest {
                 "name": "Laptop Dell",
                 "sku": "DELL-001",
                 "price": "abc",
-                "stockQuantity": 10,
-                "categoryId": 1
-            }
-            """;
-
-        restTestClient.post()
-                .uri("/api/v1/test-products")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(request)
-                .exchange()
-                .expectStatus().isBadRequest()
-                .expectBody()
-                .jsonPath("$.success").isEqualTo(false)
-                .jsonPath("$.status").isEqualTo(400);
-    }
-
-    @Test
-    void shouldRejectProductWhenStockQuantityHasInvalidType() {
-        String request = """
-            {
-                "name": "Laptop Dell",
-                "sku": "DELL-001",
-                "price": 1500.00,
-                "stockQuantity": "ten",
                 "categoryId": 1
             }
             """;
@@ -343,7 +315,6 @@ class HealthControllerTest {
                 "name: "Laptop Dell",
                 "sku": "DELL-001",
                 "price": 1500.00,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -366,7 +337,6 @@ class HealthControllerTest {
                 "name: "Laptop Dell",
                 "sku": "DELL-001",
                 "price": 1500.00,
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;
@@ -401,7 +371,6 @@ class HealthControllerTest {
                 "name": "",
                 "sku": "",
                 "price": null,
-                "stockQuantity": -1,
                 "categoryId": 0
             }
             """;
@@ -422,7 +391,6 @@ class HealthControllerTest {
                             .contains("name")
                             .contains("sku")
                             .contains("price")
-                            .contains("stockQuantity")
                             .contains("categoryId");
                 });
     }
@@ -434,7 +402,6 @@ class HealthControllerTest {
                 "name": "Laptop Dell",
                 "sku": "DELL-001",
                 "price": "abc",
-                "stockQuantity": 10,
                 "categoryId": 1
             }
             """;

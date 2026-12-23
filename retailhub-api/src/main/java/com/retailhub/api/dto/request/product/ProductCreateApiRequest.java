@@ -5,7 +5,6 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -56,15 +55,6 @@ public record ProductCreateApiRequest(
         )
         @NotBlank
         @Size(min = 3, max = 3)
-        String currencyCode,
-
-        @Schema(
-                description = "Initial stock quantity. Must be zero or greater",
-                example = "100",
-                minimum = "0"
-        )
-        @PositiveOrZero
-        int stockQuantity
-
+        String currencyCode
 ) {
 }

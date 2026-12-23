@@ -31,9 +31,6 @@ public record ProductResponse(
         @Schema(description = "Currency code", example = "USD")
         String currencyCode,
 
-        @Schema(description = "Available stock quantity", example = "100")
-        int stockQuantity,
-
         @Schema(description = "Whether the product is active", example = "true")
         boolean active
 

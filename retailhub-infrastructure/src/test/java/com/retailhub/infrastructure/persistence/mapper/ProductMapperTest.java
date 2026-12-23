@@ -61,8 +61,7 @@ class ProductMapperTest {
                 "SKU-001",
                 "Laptop",
                 "Business laptop",
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         CategoryJpaEntity category =
@@ -81,7 +80,6 @@ class ProductMapperTest {
         assertThat(entity.getPrice())
                 .isEqualByComparingTo("1500.00");
         assertThat(entity.getCurrencyCode()).isEqualTo("USD");
-        assertThat(entity.getStockQuantity()).isEqualTo(10);
         assertThat(entity.isActive()).isTrue();
     }
 
@@ -92,8 +90,7 @@ class ProductMapperTest {
                 "SKU-001",
                 "Laptop",
                 null,
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         CategoryJpaEntity category =
@@ -117,8 +114,7 @@ class ProductMapperTest {
                 "SKU-001",
                 "Updated laptop",
                 "Updated description",
-                Money.of(new BigDecimal("2000.00"), "USD"),
-                20
+                Money.of(new BigDecimal("2000.00"), "USD")
         );
 
         CategoryJpaEntity category =
@@ -143,7 +139,6 @@ class ProductMapperTest {
                 .isEqualTo("Updated description");
         assertThat(entity.getPrice())
                 .isEqualByComparingTo("2000.00");
-        assertThat(entity.getStockQuantity()).isEqualTo(20);
         assertThat(entity.isActive()).isTrue();
         assertThat(entity.getCategory()).isSameAs(category);
     }
@@ -155,8 +150,7 @@ class ProductMapperTest {
                 "SKU-001",
                 "Laptop",
                 null,
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         CategoryJpaEntity category =

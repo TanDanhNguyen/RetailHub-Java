@@ -22,10 +22,6 @@ public record CreateProductRequest(
         )
         BigDecimal price,
 
-        @NotNull(message = "Stock quantity is required")
-        @PositiveOrZero(message = "Stock quantity must not be negative")
-        Integer stockQuantity,
-
         @NotNull(message = "Category ID is required")
         @Positive(message = "Category ID must be greater than zero")
         Long categoryId

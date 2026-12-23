@@ -53,8 +53,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-001",
                 "Integration Laptop",
                 "Laptop created by integration test",
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                20
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         // Act
@@ -70,7 +69,6 @@ class ProductRepositoryIntegrationTest {
                 .isEqualTo("Integration Laptop");
         assertThat(savedProduct.getPrice().amount())
                 .isEqualByComparingTo("1500.00");
-        assertThat(savedProduct.getStockQuantity()).isEqualTo(20);
 
         Product foundProduct = productRepository
                 .findById(savedProduct.getId())
@@ -90,8 +88,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-002",
                 "Integration Monitor",
                 "Monitor",
-                Money.of(new BigDecimal("300.00"), "USD"),
-                15
+                Money.of(new BigDecimal("300.00"), "USD")
         );
 
         productRepository.save(product);
@@ -113,8 +110,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-003",
                 "Old Laptop",
                 "Old description",
-                Money.of(new BigDecimal("1000.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1000.00"), "USD")
         );
 
         Product savedProduct = productRepository.save(product);
@@ -126,7 +122,6 @@ class ProductRepositoryIntegrationTest {
                 "Updated Laptop",
                 "Updated description",
                 Money.of(new BigDecimal("1800.00"), "USD"),
-                25,
                 true
         );
 
@@ -140,7 +135,6 @@ class ProductRepositoryIntegrationTest {
                 .isEqualTo("Updated description");
         assertThat(result.getPrice().amount())
                 .isEqualByComparingTo("1800.00");
-        assertThat(result.getStockQuantity()).isEqualTo(25);
     }
 
     @Test
@@ -151,8 +145,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-004",
                 "Active Product",
                 null,
-                Money.of(new BigDecimal("500.00"), "USD"),
-                5
+                Money.of(new BigDecimal("500.00"), "USD")
         );
 
         productRepository.save(product);
@@ -182,8 +175,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-005",
                 "Existing Product",
                 null,
-                Money.of(new BigDecimal("200.00"), "USD"),
-                5
+                Money.of(new BigDecimal("200.00"), "USD")
         );
 
         productRepository.save(product);
@@ -203,8 +195,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-006",
                 "Product A",
                 null,
-                Money.of(new BigDecimal("100.00"), "USD"),
-                10
+                Money.of(new BigDecimal("100.00"), "USD")
         ));
 
         productRepository.save(new Product(
@@ -212,8 +203,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-007",
                 "Product B",
                 null,
-                Money.of(new BigDecimal("200.00"), "USD"),
-                20
+                Money.of(new BigDecimal("200.00"), "USD")
         ));
 
         ProductSearchCriteria criteria = new ProductSearchCriteria(
@@ -240,8 +230,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-008",
                 "Category Product",
                 null,
-                Money.of(new BigDecimal("300.00"), "USD"),
-                10
+                Money.of(new BigDecimal("300.00"), "USD")
         ));
 
         ProductSearchCriteria criteria = new ProductSearchCriteria(
@@ -271,8 +260,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-009",
                 "Budget Product",
                 null,
-                Money.of(new BigDecimal("100.00"), "USD"),
-                10
+                Money.of(new BigDecimal("100.00"), "USD")
         ));
 
         productRepository.save(new Product(
@@ -280,8 +268,7 @@ class ProductRepositoryIntegrationTest {
                 "INT-SKU-010",
                 "Premium Product",
                 null,
-                Money.of(new BigDecimal("500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("500.00"), "USD")
         ));
 
         ProductSearchCriteria criteria = new ProductSearchCriteria(
@@ -315,8 +302,7 @@ class ProductRepositoryIntegrationTest {
                     "INT-SKU-" + i,
                     "Pagination Product " + i,
                     null,
-                    Money.of(new BigDecimal("100.00"), "USD"),
-                    10
+                    Money.of(new BigDecimal("100.00"), "USD")
             ));
         }
 

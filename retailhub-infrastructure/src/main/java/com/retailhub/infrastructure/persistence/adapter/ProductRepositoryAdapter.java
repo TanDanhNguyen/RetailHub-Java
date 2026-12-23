@@ -29,7 +29,6 @@ public class ProductRepositoryAdapter implements ProductRepository {
             "name",
             "sku",
             "price",
-            "stockQuantity",
             "createdAt",
             "updatedAt"
     );

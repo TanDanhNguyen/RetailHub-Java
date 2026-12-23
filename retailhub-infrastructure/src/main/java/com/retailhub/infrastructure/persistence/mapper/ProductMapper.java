@@ -28,7 +28,6 @@ public class ProductMapper {
                 entity.getName(),
                 entity.getDescription(),
                 price,
-                entity.getStockQuantity(),
                 entity.isActive()
         );
     }
@@ -50,7 +49,7 @@ public class ProductMapper {
                 product.getDescription(),
                 product.getPrice().amount(),
                 product.getPrice().currency().getCurrencyCode(),
-                product.getStockQuantity(),
+                0,
                 product.isActive()
         );
     }
@@ -72,7 +71,7 @@ public class ProductMapper {
                 product.getDescription(),
                 product.getPrice().amount(),
                 product.getPrice().currency().getCurrencyCode(),
-                product.getStockQuantity(),
+                0,
                 product.isActive()
         );
     }

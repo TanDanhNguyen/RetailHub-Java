@@ -1,4 +1,3 @@
-
 package com.retailhub.domain.entity;
 
 import com.retailhub.domain.valueobject.Money;
@@ -10,7 +9,6 @@ public class Product extends BaseEntity {
     private String name;
     private String description;
     private Money price;
-    private int stockQuantity;
     private boolean active;
 
     protected Product() {
@@ -21,18 +19,9 @@ public class Product extends BaseEntity {
             String sku,
             String name,
             String description,
-            Money price,
-            int stockQuantity
+            Money price
     ) {
-        this(
-                null,
-                categoryId,
-                sku,
-                name,
-                description,
-                price,
-                stockQuantity
-        );
+        this(null, categoryId, sku, name, description, price);
     }
 
     private Product(
@@ -41,8 +30,7 @@ public class Product extends BaseEntity {
             String sku,
             String name,
             String description,
-            Money price,
-            int stockQuantity
+            Money price
     ) {
         super(id);
 
@@ -51,7 +39,6 @@ public class Product extends BaseEntity {
         this.name = validateRequiredText(name, "Product name");
         this.description = normalizeDescription(description);
         this.price = validatePrice(price);
-        this.stockQuantity = validateStockQuantity(stockQuantity);
         this.active = true;
     }
 
@@ -62,7 +49,6 @@ public class Product extends BaseEntity {
             String name,
             String description,
             Money price,
-            int stockQuantity,
             boolean active
     ) {
         if (id == null || id <= 0) {
@@ -77,15 +63,13 @@ public class Product extends BaseEntity {
                 sku,
                 name,
                 description,
-                price,
-                stockQuantity
+                price
         );
 
         product.active = active;
 
         return product;
     }
-
 
     private Long validateCategoryId(Long categoryId) {
         if (categoryId == null || categoryId <= 0) {
@@ -125,16 +109,6 @@ public class Product extends BaseEntity {
         return price;
     }
 
-    private int validateStockQuantity(int stockQuantity) {
-        if (stockQuantity < 0) {
-            throw new IllegalArgumentException(
-                    "Stock quantity must not be negative"
-            );
-        }
-
-        return stockQuantity;
-    }
-
     public void updateDetails(String name, String description) {
         this.name = validateRequiredText(name, "Product name");
         this.description = normalizeDescription(description);
@@ -146,32 +120,6 @@ public class Product extends BaseEntity {
 
     public void changeCategory(Long categoryId) {
         this.categoryId = validateCategoryId(categoryId);
-    }
-
-    public void increaseStock(int quantity) {
-        if (quantity <= 0) {
-            throw new IllegalArgumentException(
-                    "Quantity must be greater than zero"
-            );
-        }
-
-        this.stockQuantity = Math.addExact(this.stockQuantity, quantity);
-    }
-
-    public void decreaseStock(int quantity) {
-        if (quantity <= 0) {
-            throw new IllegalArgumentException(
-                    "Quantity must be greater than zero"
-            );
-        }
-
-        if (quantity > this.stockQuantity) {
-            throw new IllegalArgumentException(
-                    "Insufficient stock quantity"
-            );
-        }
-
-        this.stockQuantity -= quantity;
     }
 
     public void activate() {
@@ -200,10 +148,6 @@ public class Product extends BaseEntity {
 
     public Money getPrice() {
         return price;
-    }
-
-    public int getStockQuantity() {
-        return stockQuantity;
     }
 
     public boolean isActive() {

@@ -153,6 +153,17 @@ public class SecurityConfig {
                                 "/api/v1/not-found"
                         ).permitAll()
 
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/inventory/**",
+                                "/api/v1/stock-movements/**"
+                        ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/stock-movements/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )

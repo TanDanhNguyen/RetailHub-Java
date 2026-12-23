@@ -16,8 +16,6 @@ import com.retailhub.domain.valueobject.Money;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-
 @Service
 @Transactional(readOnly = true)
 public class ProductApplicationService {
@@ -40,27 +38,26 @@ public class ProductApplicationService {
     public ProductResponse create(CreateProductRequest request) {
         validateCreateRequest(request);
 
-        if (!categoryRepository.findById(request.categoryId()).isPresent()) {
+        if (categoryRepository.findById(request.categoryId()).isEmpty()) {
             throw new ResourceNotFoundException(
                     "Category not found: " + request.categoryId()
             );
         }
 
-        if (productRepository.existsBySku(request.sku().trim())) {
+        String sku = request.sku().trim();
+
+        if (productRepository.existsBySku(sku)) {
             throw new DuplicateResourceException(
-                    "Product SKU already exists: " + request.sku()
+                    "Product SKU already exists: " + sku
             );
         }
 
-        Money price = Money.of(request.price(), request.currencyCode());
-
         Product product = new Product(
                 request.categoryId(),
-                request.sku().trim(),
+                sku,
                 request.name().trim(),
                 request.description(),
-                price,
-                request.stockQuantity()
+                Money.of(request.price(), request.currencyCode())
         );
 
         return mapper.toResponse(productRepository.save(product));
@@ -76,24 +73,22 @@ public class ProductApplicationService {
                         "Product not found: " + id
                 ));
 
-        if (!categoryRepository.findById(request.categoryId()).isPresent()) {
+        if (categoryRepository.findById(request.categoryId()).isEmpty()) {
             throw new ResourceNotFoundException(
                     "Category not found: " + request.categoryId()
             );
         }
 
-        Product updated = Product.reconstitute(
-                existing.getId(),
-                request.categoryId(),
-                existing.getSku(),
-                request.name().trim(),
-                request.description(),
-                Money.of(request.price(), request.currencyCode()),
-                request.stockQuantity(),
-                existing.isActive()
+        existing.changeCategory(request.categoryId());
+        existing.updateDetails(
+                request.name(),
+                request.description()
+        );
+        existing.changePrice(
+                Money.of(request.price(), request.currencyCode())
         );
 
-        return mapper.toResponse(productRepository.save(updated));
+        return mapper.toResponse(productRepository.save(existing));
     }
 
     public ProductResponse getById(Long id) {
@@ -152,7 +147,9 @@ public class ProductApplicationService {
 
     private void validateCreateRequest(CreateProductRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request must not be null");
+            throw new IllegalArgumentException(
+                    "Request must not be null"
+            );
         }
 
         validateId(request.categoryId());
@@ -160,64 +157,70 @@ public class ProductApplicationService {
         validateRequiredText(request.name(), "Product name");
 
         if (request.sku().trim().length() > 50) {
-            throw new IllegalArgumentException("SKU must not exceed 50 characters");
+            throw new IllegalArgumentException(
+                    "SKU must not exceed 50 characters"
+            );
         }
 
-        if (request.name().trim().length() > 200) {
-            throw new IllegalArgumentException("Product name must not exceed 200 characters");
-        }
-
-        if (request.price() == null || request.price().signum() <= 0) {
-            throw new IllegalArgumentException("Price must be greater than zero");
-        }
-
-        validateRequiredText(request.currencyCode(), "Currency code");
-
-        if (request.currencyCode().trim().length() != 3) {
-            throw new IllegalArgumentException("Currency code must contain 3 characters");
-        }
-
-        if (request.stockQuantity() < 0) {
-            throw new IllegalArgumentException("Stock quantity must not be negative");
-        }
+        validateNameLength(request.name());
+        validatePrice(request.price());
+        validateCurrencyCode(request.currencyCode());
     }
 
     private void validateUpdateRequest(UpdateProductRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request must not be null");
+            throw new IllegalArgumentException(
+                    "Request must not be null"
+            );
         }
 
         validateId(request.categoryId());
-        validateRequiredText(request.name(), "Product name");
+        validateNameLength(request.name());
+        validatePrice(request.price());
+        validateCurrencyCode(request.currencyCode());
+    }
 
-        if (request.name().trim().length() > 200) {
-            throw new IllegalArgumentException("Product name must not exceed 200 characters");
+    private void validateNameLength(String name) {
+        validateRequiredText(name, "Product name");
+
+        if (name.trim().length() > 200) {
+            throw new IllegalArgumentException(
+                    "Product name must not exceed 200 characters"
+            );
         }
+    }
 
-        if (request.price() == null || request.price().signum() <= 0) {
-            throw new IllegalArgumentException("Price must be greater than zero");
+    private void validatePrice(java.math.BigDecimal price) {
+        if (price == null || price.signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Price must be greater than zero"
+            );
         }
+    }
 
-        validateRequiredText(request.currencyCode(), "Currency code");
+    private void validateCurrencyCode(String currencyCode) {
+        validateRequiredText(currencyCode, "Currency code");
 
-        if (request.currencyCode().trim().length() != 3) {
-            throw new IllegalArgumentException("Currency code must contain 3 characters");
-        }
-
-        if (request.stockQuantity() < 0) {
-            throw new IllegalArgumentException("Stock quantity must not be negative");
+        if (currencyCode.trim().length() != 3) {
+            throw new IllegalArgumentException(
+                    "Currency code must contain 3 characters"
+            );
         }
     }
 
     private void validateId(Long id) {
         if (id == null || id <= 0) {
-            throw new IllegalArgumentException("ID must be greater than zero");
+            throw new IllegalArgumentException(
+                    "ID must be greater than zero"
+            );
         }
     }
 
     private void validateRequiredText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(fieldName + " must not be blank");
+            throw new IllegalArgumentException(
+                    fieldName + " must not be blank"
+            );
         }
     }
 }

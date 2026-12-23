@@ -8,7 +8,6 @@ public record CreateProductRequest(
         String name,
         String description,
         BigDecimal price,
-        String currencyCode,
-        int stockQuantity
+        String currencyCode
 ) {
 }

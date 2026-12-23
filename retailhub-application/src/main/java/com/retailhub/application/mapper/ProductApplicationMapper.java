@@ -20,7 +20,6 @@ public class ProductApplicationMapper {
                 product.getDescription(),
                 product.getPrice().amount(),
                 product.getPrice().currency().getCurrencyCode(),
-                product.getStockQuantity(),
                 product.isActive()
         );
     }

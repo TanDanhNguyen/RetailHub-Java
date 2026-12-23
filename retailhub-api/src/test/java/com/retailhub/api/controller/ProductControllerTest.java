@@ -4,7 +4,6 @@ package com.retailhub.api.controller;
 import com.retailhub.application.dto.response.product.ProductResponse;
 import com.retailhub.application.dto.query.product.ProductSearchCriteria;
 import com.retailhub.application.service.ProductApplicationService;
-import com.retailhub.common.pagination.PageRequest;
 import com.retailhub.common.pagination.PageResult;
 import com.retailhub.common.pagination.SortDirection;
 
@@ -23,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.times;
 
 import org.mockito.ArgumentCaptor;
 
@@ -53,7 +51,6 @@ class ProductControllerTest {
                 "Business laptop",
                 new BigDecimal("1500.00"),
                 "USD",
-                10,
                 true
         );
 
@@ -112,7 +109,6 @@ class ProductControllerTest {
                 "Gaming monitor",
                 new BigDecimal("500.00"),
                 "USD",
-                5,
                 true
         );
 

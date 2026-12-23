@@ -67,8 +67,7 @@ class ProductRepositoryAdapterTest {
                 "SKU-001",
                 "Laptop",
                 "Gaming laptop",
-                Money.of(new BigDecimal("1500.00"), "USD"),
-                10
+                Money.of(new BigDecimal("1500.00"), "USD")
         );
 
         productEntity = new ProductJpaEntity(
@@ -118,7 +117,6 @@ class ProductRepositoryAdapterTest {
                 "Laptop",
                 "Updated description",
                 Money.of(new BigDecimal("1800.00"), "USD"),
-                15,
                 true
         );
 
@@ -169,7 +167,6 @@ class ProductRepositoryAdapterTest {
                 "Laptop",
                 "Gaming laptop",
                 Money.of(new BigDecimal("1500.00"), "USD"),
-                10,
                 true
         );
 

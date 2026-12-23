@@ -17,8 +17,7 @@ class ProductTest {
                 "SKU-001",
                 "Laptop",
                 "Business laptop",
-                createPrice("1500.00"),
-                10
+                createPrice("1500.00")
         );
     }
 
@@ -35,7 +34,6 @@ class ProductTest {
         assertThat(product.getName()).isEqualTo("Laptop");
         assertThat(product.getDescription()).isEqualTo("Business laptop");
         assertThat(product.getPrice().amount()).isEqualByComparingTo("1500.00");
-        assertThat(product.getStockQuantity()).isEqualTo(10);
         assertThat(product.isActive()).isTrue();
     }
 
@@ -46,8 +44,7 @@ class ProductTest {
                 "  SKU-001  ",
                 "  Laptop  ",
                 null,
-                createPrice("1500.00"),
-                10
+                createPrice("1500.00")
         );
 
         assertThat(product.getSku()).isEqualTo("SKU-001");
@@ -61,8 +58,7 @@ class ProductTest {
                 "SKU-001",
                 "Laptop",
                 "   ",
-                createPrice("1500.00"),
-                10
+                createPrice("1500.00")
         );
 
         assertThat(product.getDescription()).isNull();
@@ -72,7 +68,7 @@ class ProductTest {
     void shouldRejectNullCategoryId() {
         assertThatThrownBy(() -> new Product(
                 null, "SKU-001", "Laptop", null,
-                createPrice("1500.00"), 10
+                createPrice("1500.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Category ID must be greater than zero");
@@ -82,14 +78,14 @@ class ProductTest {
     void shouldRejectInvalidCategoryId() {
         assertThatThrownBy(() -> new Product(
                 0L, "SKU-001", "Laptop", null,
-                createPrice("1500.00"), 10
+                createPrice("1500.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Category ID must be greater than zero");
 
         assertThatThrownBy(() -> new Product(
                 -1L, "SKU-001", "Laptop", null,
-                createPrice("1500.00"), 10
+                createPrice("1500.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -98,7 +94,7 @@ class ProductTest {
     void shouldRejectBlankSku() {
         assertThatThrownBy(() -> new Product(
                 1L, "  ", "Laptop", null,
-                createPrice("1500.00"), 10
+                createPrice("1500.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("SKU must not be blank");
@@ -108,7 +104,7 @@ class ProductTest {
     void shouldRejectBlankName() {
         assertThatThrownBy(() -> new Product(
                 1L, "SKU-001", "  ", null,
-                createPrice("1500.00"), 10
+                createPrice("1500.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Product name must not be blank");
@@ -117,7 +113,7 @@ class ProductTest {
     @Test
     void shouldRejectNullPrice() {
         assertThatThrownBy(() -> new Product(
-                1L, "SKU-001", "Laptop", null, null, 10
+                1L, "SKU-001", "Laptop", null, null
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Product price must be greater than zero");
@@ -127,39 +123,15 @@ class ProductTest {
     void shouldRejectZeroOrNegativePrice() {
         assertThatThrownBy(() -> new Product(
                 1L, "SKU-001", "Laptop", null,
-                Money.of(BigDecimal.ZERO, "USD"), 10
+                Money.of(BigDecimal.ZERO, "USD")
         ))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> new Product(
                 1L, "SKU-001", "Laptop", null,
-                createPrice("-1.00"), 10
+                createPrice("-1.00")
         ))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldRejectNegativeStockQuantity() {
-        assertThatThrownBy(() -> new Product(
-                1L, "SKU-001", "Laptop", null,
-                createPrice("1500.00"), -1
-        ))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Stock quantity must not be negative");
-    }
-
-    @Test
-    void shouldAllowZeroStockQuantity() {
-        Product product = new Product(
-                1L,
-                "SKU-001",
-                "Laptop",
-                null,
-                createPrice("1500.00"),
-                0
-        );
-
-        assertThat(product.getStockQuantity()).isZero();
     }
 
     // Update details tests
@@ -223,83 +195,6 @@ class ProductTest {
                 .hasMessage("Category ID must be greater than zero");
     }
 
-    // Stock tests
-
-    @Test
-    void shouldIncreaseStock() {
-        Product product = createValidProduct();
-
-        product.increaseStock(5);
-
-        assertThat(product.getStockQuantity()).isEqualTo(15);
-    }
-
-    @Test
-    void shouldRejectZeroOrNegativeIncreaseQuantity() {
-        Product product = createValidProduct();
-
-        assertThatThrownBy(() -> product.increaseStock(0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Quantity must be greater than zero");
-
-        assertThatThrownBy(() -> product.increaseStock(-1))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldRejectStockOverflow() {
-        Product product = new Product(
-                1L,
-                "SKU-001",
-                "Laptop",
-                null,
-                createPrice("1500.00"),
-                Integer.MAX_VALUE
-        );
-
-        assertThatThrownBy(() -> product.increaseStock(1))
-                .isInstanceOf(ArithmeticException.class);
-    }
-
-    @Test
-    void shouldDecreaseStock() {
-        Product product = createValidProduct();
-
-        product.decreaseStock(3);
-
-        assertThat(product.getStockQuantity()).isEqualTo(7);
-    }
-
-    @Test
-    void shouldAllowDecreasingStockToZero() {
-        Product product = createValidProduct();
-
-        product.decreaseStock(10);
-
-        assertThat(product.getStockQuantity()).isZero();
-    }
-
-    @Test
-    void shouldRejectDecreasingMoreThanAvailableStock() {
-        Product product = createValidProduct();
-
-        assertThatThrownBy(() -> product.decreaseStock(11))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Insufficient stock quantity");
-    }
-
-    @Test
-    void shouldRejectZeroOrNegativeDecreaseQuantity() {
-        Product product = createValidProduct();
-
-        assertThatThrownBy(() -> product.decreaseStock(0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Quantity must be greater than zero");
-
-        assertThatThrownBy(() -> product.decreaseStock(-1))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
     // Activation tests
 
     @Test
@@ -328,8 +223,7 @@ class ProductTest {
                 "SKU-001",
                 "Laptop",
                 null,
-                Money.of(BigDecimal.ZERO, "USD"),
-                10
+                Money.of(BigDecimal.ZERO, "USD")
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Product price must be greater than zero");
@@ -342,8 +236,7 @@ class ProductTest {
                 "SKU-001",
                 "Laptop",
                 null,
-                Money.of(new BigDecimal("1000000"), "VND"),
-                10
+                Money.of(new BigDecimal("1000000"), "VND")
         );
 
         assertThat(product.getPrice().currency().getCurrencyCode())

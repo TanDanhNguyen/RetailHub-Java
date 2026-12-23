@@ -94,8 +94,7 @@ public class ProductController {
                         request.name(),
                         request.description(),
                         request.price(),
-                        request.currencyCode(),
-                        request.stockQuantity()
+                        request.currencyCode()
                 )
         );
 
@@ -293,8 +292,7 @@ public class ProductController {
                         request.name(),
                         request.description(),
                         request.price(),
-                        request.currencyCode(),
-                        request.stockQuantity()
+                        request.currencyCode()
                 )
         );
 
