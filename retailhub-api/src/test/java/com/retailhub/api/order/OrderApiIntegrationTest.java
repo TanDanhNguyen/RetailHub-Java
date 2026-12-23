@@ -2,10 +2,7 @@ package com.retailhub.api.order;
 
 import com.retailhub.api.RetailHubApplication;
 import com.retailhub.application.port.output.repository.*;
-import com.retailhub.domain.entity.Category;
-import com.retailhub.domain.entity.Inventory;
-import com.retailhub.domain.entity.Product;
-import com.retailhub.domain.entity.Warehouse;
+import com.retailhub.domain.entity.*;
 import com.retailhub.domain.enums.StockMovementType;
 import com.retailhub.domain.order.Order;
 import com.retailhub.domain.order.OrderItem;
@@ -19,17 +16,37 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import java.util.Optional;
+import java.util.concurrent.Future;
+
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
+
+import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest(classes = RetailHubApplication.class)
 @AutoConfigureMockMvc
@@ -52,14 +69,17 @@ class OrderApiIntegrationTest {
     @Autowired
     private OrderRepository orderRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private InventoryRepository inventoryRepository;
 
     @Autowired
     private WarehouseRepository warehouseRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private StockMovementRepository stockMovementRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void shouldCreateOrderSuccessfully() throws Exception {
@@ -465,6 +485,223 @@ class OrderApiIntegrationTest {
                 .isEmpty();
     }
 
+    @Test
+    void shouldRollbackInventoryAndOrderWhenStockMovementPersistenceFails()
+            throws Exception {
+
+        // Arrange
+        Product product = createProduct();
+
+        Order order = createPendingOrderWithItem(product, 2);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        Inventory inventory = inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 10)
+        );
+
+        doThrow(new RuntimeException(
+                "Simulated stock movement persistence failure"
+        )).when(stockMovementRepository).save(any(StockMovement.class));
+
+        // Act
+        mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", order.getId())
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andExpect(status().isInternalServerError());
+
+        // Assert: Order must remain PENDING
+        Order persistedOrder = orderRepository.findById(order.getId())
+                .orElseThrow();
+
+        assertThat(persistedOrder.getStatus())
+                .isEqualTo(OrderStatus.PENDING);
+
+        // Assert: Inventory must remain unchanged
+        Inventory persistedInventory = inventoryRepository.findById(
+                inventory.getId()
+        ).orElseThrow();
+
+        assertThat(persistedInventory.getQuantity()).isEqualTo(10);
+
+        // Assert: No stock movement must be persisted
+        assertThat(stockMovementRepository.findByProductId(product.getId()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldPreventConcurrentUpdatesToSameOrder() throws Exception {
+
+        // Arrange
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 2);
+
+        TransactionTemplate transactionTemplate =
+                new TransactionTemplate(transactionManager);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        AtomicInteger successCount = new AtomicInteger();
+        AtomicInteger conflictCount = new AtomicInteger();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            // Act
+            Future<?> first = executor.submit(() ->
+                    updateOrderConcurrently(
+                            order.getId(),
+                            transactionTemplate,
+                            ready,
+                            start,
+                            successCount,
+                            conflictCount
+                    )
+            );
+
+            Future<?> second = executor.submit(() ->
+                    updateOrderConcurrently(
+                            order.getId(),
+                            transactionTemplate,
+                            ready,
+                            start,
+                            successCount,
+                            conflictCount
+                    )
+            );
+
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+
+            start.countDown();
+
+            first.get(20, TimeUnit.SECONDS);
+            second.get(20, TimeUnit.SECONDS);
+
+            // Assert
+            assertThat(successCount.get()).isEqualTo(1);
+            assertThat(conflictCount.get()).isEqualTo(1);
+
+            Order persistedOrder = orderRepository.findById(order.getId())
+                    .orElseThrow();
+
+            assertThat(persistedOrder.getStatus())
+                    .isEqualTo(OrderStatus.CONFIRMED);
+
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldPreventConcurrentOrdersFromOversellingInventory()
+            throws Exception {
+
+        // Arrange
+        Product product = createProduct();
+
+        Order orderA = createPendingOrderWithItem(product, 7);
+        Order orderB = createPendingOrderWithItem(product, 7);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        Inventory inventory = inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 10)
+        );
+
+        CountDownLatch bothReadInventory = new CountDownLatch(2);
+        CountDownLatch allowUpdate = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            Optional<Inventory> result =
+                    (Optional<Inventory>) invocation.callRealMethod();
+
+            if (result.isPresent()) {
+                bothReadInventory.countDown();
+
+                if (!allowUpdate.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException(
+                            "Timed out waiting for concurrent inventory reads"
+                    );
+                }
+            }
+
+            return result;
+
+        }).when(inventoryRepository).findByProductIdAndWarehouseId(
+                product.getId(),
+                warehouse.getId()
+        );
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            // Act
+            Future<Integer> first = executor.submit(
+                    () -> confirmOrderConcurrently(orderA.getId())
+            );
+
+            Future<Integer> second = executor.submit(
+                    () -> confirmOrderConcurrently(orderB.getId())
+            );
+
+            assertThat(bothReadInventory.await(15, TimeUnit.SECONDS))
+                    .isTrue();
+
+            allowUpdate.countDown();
+
+            int firstStatus = first.get(30, TimeUnit.SECONDS);
+            int secondStatus = second.get(30, TimeUnit.SECONDS);
+
+            // Assert: Only one request succeeds
+            assertThat(List.of(firstStatus, secondStatus))
+                    .containsExactlyInAnyOrder(200, 409);
+
+            // Assert: Inventory must not be oversold
+            Inventory persistedInventory = inventoryRepository.findById(
+                    inventory.getId()
+            ).orElseThrow();
+
+            assertThat(persistedInventory.getQuantity()).isEqualTo(3);
+
+            // Assert: Only one order is confirmed
+            Order persistedOrderA = orderRepository.findById(orderA.getId())
+                    .orElseThrow();
+
+            Order persistedOrderB = orderRepository.findById(orderB.getId())
+                    .orElseThrow();
+
+            assertThat(List.of(
+                    persistedOrderA.getStatus(),
+                    persistedOrderB.getStatus()
+            )).containsExactlyInAnyOrder(
+                    OrderStatus.CONFIRMED,
+                    OrderStatus.PENDING
+            );
+
+            // Assert: Only one stock movement is recorded
+            List<StockMovement> movements =
+                    stockMovementRepository.findByProductId(product.getId());
+
+            assertThat(movements).hasSize(1);
+            assertThat(movements.getFirst().getType())
+                    .isEqualTo(StockMovementType.OUT);
+            assertThat(movements.getFirst().getQuantityChange())
+                    .isEqualTo(-7);
+            assertThat(movements.getFirst().getQuantityAfter())
+                    .isEqualTo(3);
+
+        } finally {
+            allowUpdate.countDown();
+            executor.shutdownNow();
+        }
+    }
+
     private Order findOrderByCustomerId(Long customerId) {
         return orderRepository.findByCustomerId(customerId)
                 .stream()
@@ -498,5 +735,55 @@ class OrderApiIntegrationTest {
     private Long uniqueCustomerId() {
         return ThreadLocalRandom.current()
                 .nextLong(1_000_000L, Long.MAX_VALUE);
+    }
+
+    private void updateOrderConcurrently(
+            Long orderId,
+            TransactionTemplate transactionTemplate,
+            CountDownLatch ready,
+            CountDownLatch start,
+            AtomicInteger successCount,
+            AtomicInteger conflictCount
+    ) {
+        try {
+            transactionTemplate.execute(status -> {
+
+                Order order = orderRepository.findById(orderId)
+                        .orElseThrow();
+
+                order.confirm();
+
+                ready.countDown();
+
+                try {
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException(
+                                "Timed out waiting for concurrent transactions"
+                        );
+                    }
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+
+                orderRepository.save(order);
+
+                return null;
+            });
+
+            successCount.incrementAndGet();
+
+        } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
+            conflictCount.incrementAndGet();
+        }
+    }
+    private int confirmOrderConcurrently(Long orderId) throws Exception {
+        return mockMvc.perform(
+                        post("/api/v1/orders/{id}/confirm", orderId)
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 }

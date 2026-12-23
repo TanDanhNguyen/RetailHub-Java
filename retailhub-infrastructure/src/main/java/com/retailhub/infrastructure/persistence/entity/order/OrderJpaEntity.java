@@ -55,6 +55,10 @@ public class OrderJpaEntity extends BaseJpaEntity {
     )
     private List<OrderItemJpaEntity> items = new ArrayList<>();
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     protected OrderJpaEntity() {
     }
 
@@ -121,5 +125,9 @@ public class OrderJpaEntity extends BaseJpaEntity {
 
     public List<OrderItemJpaEntity> getItems() {
         return items;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }
