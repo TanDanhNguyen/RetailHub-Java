@@ -5,9 +5,7 @@ import com.retailhub.application.dto.command.order.CreateOrderCommand;
 import com.retailhub.application.dto.command.order.RemoveOrderItemCommand;
 import com.retailhub.application.dto.response.order.OrderResponse;
 import com.retailhub.application.mapper.order.OrderApplicationMapper;
-import com.retailhub.application.port.input.order.AddOrderItemUseCase;
-import com.retailhub.application.port.input.order.CreateOrderUseCase;
-import com.retailhub.application.port.input.order.RemoveOrderItemUseCase;
+import com.retailhub.application.port.input.order.*;
 import com.retailhub.application.port.output.repository.OrderRepository;
 import com.retailhub.application.port.output.repository.ProductRepository;
 import com.retailhub.domain.entity.Product;
@@ -18,11 +16,15 @@ import com.retailhub.domain.order.OrderItem;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class OrderApplicationService implements
         CreateOrderUseCase,
         AddOrderItemUseCase,
-        RemoveOrderItemUseCase {
+        RemoveOrderItemUseCase,
+        GetOrderUseCase,
+        GetCustomerOrdersUseCase {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
@@ -94,6 +96,23 @@ public class OrderApplicationService implements
 
         return mapper.toResponse(savedOrder);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getOrder(Long orderId) {
+        Order order = findOrder(orderId);
+        return mapper.toResponse(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getCustomerOrders(Long customerId) {
+        return orderRepository.findByCustomerId(customerId)
+                .stream()
+                .map(mapper::toResponse)
+                .toList();
+    }
+
 
     private Order findOrder(Long orderId) {
         return orderRepository.findById(orderId)

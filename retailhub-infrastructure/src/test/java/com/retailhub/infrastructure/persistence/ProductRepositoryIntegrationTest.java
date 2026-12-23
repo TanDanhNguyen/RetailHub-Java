@@ -19,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,9 +38,13 @@ class ProductRepositoryIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        String testId = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
+
         category = categoryRepository.save(
                 new Category(
-                        "Product Integration Category",
+                        "Product Integration Category" + testId,
                         "Category for product integration tests"
                 )
         );

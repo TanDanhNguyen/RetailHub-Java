@@ -164,6 +164,21 @@ public class SecurityConfig {
                                 "/api/v1/stock-movements/**"
                         ).hasAnyRole("MANAGER", "ADMIN")
 
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/orders/**"
+                        ).hasAnyRole("STAFF", "MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/orders/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/v1/orders/**"
+                        ).hasAnyRole("MANAGER", "ADMIN")
+
                         // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
