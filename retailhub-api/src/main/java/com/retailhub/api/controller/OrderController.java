@@ -29,6 +29,7 @@ public class OrderController {
     private final GetOrderUseCase getOrderUseCase;
     private final GetCustomerOrdersUseCase getCustomerOrdersUseCase;
     private final ConfirmOrderUseCase confirmOrderUseCase;
+    private final CancelOrderUseCase cancelOrderUseCase;
 
     public OrderController(
             CreateOrderUseCase createOrderUseCase,
@@ -36,7 +37,8 @@ public class OrderController {
             RemoveOrderItemUseCase removeOrderItemUseCase,
             GetOrderUseCase getOrderUseCase,
             GetCustomerOrdersUseCase getCustomerOrdersUseCase,
-            ConfirmOrderUseCase confirmOrderUseCase
+            ConfirmOrderUseCase confirmOrderUseCase,
+            CancelOrderUseCase cancelOrderUseCase
     ) {
         this.createOrderUseCase = createOrderUseCase;
         this.addOrderItemUseCase = addOrderItemUseCase;
@@ -44,6 +46,7 @@ public class OrderController {
         this.getOrderUseCase = getOrderUseCase;
         this.getCustomerOrdersUseCase = getCustomerOrdersUseCase;
         this.confirmOrderUseCase = confirmOrderUseCase;
+        this.cancelOrderUseCase = cancelOrderUseCase;
     }
 
     @PostMapping
@@ -138,6 +141,17 @@ public class OrderController {
 
         return ResponseEntity.ok(
                 ApiResponse.success("Order item removed successfully", response)
+        );
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<OrderResponse>> cancelOrder(
+            @PathVariable("id") Long id
+    ) {
+        OrderResponse response = cancelOrderUseCase.cancelOrder(id);
+
+        return ResponseEntity.ok(
+                ApiResponse.success("Order item cancel successfully",response)
         );
     }
 }

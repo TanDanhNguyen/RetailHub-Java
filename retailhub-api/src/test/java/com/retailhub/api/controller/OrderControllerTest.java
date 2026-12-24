@@ -47,6 +47,9 @@ class OrderControllerTest {
     @MockitoBean
     private ConfirmOrderUseCase confirmOrderUseCase;
 
+    @MockitoBean
+    private CancelOrderUseCase cancelOrderUseCase;
+
     private OrderResponse createOrderResponse() {
         OrderItemResponse item = new OrderItemResponse(
                 1L,

@@ -16,6 +16,7 @@ import com.retailhub.domain.exception.BusinessException;
 import com.retailhub.domain.exception.ResourceNotFoundException;
 import com.retailhub.domain.order.Order;
 import com.retailhub.domain.order.OrderItem;
+import com.retailhub.domain.order.OrderStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +29,8 @@ public class OrderApplicationService implements
         RemoveOrderItemUseCase,
         GetOrderUseCase,
         GetCustomerOrdersUseCase,
-        ConfirmOrderUseCase{
+        ConfirmOrderUseCase,
+        CancelOrderUseCase{
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
@@ -180,6 +182,59 @@ public class OrderApplicationService implements
 
         Order savedOrder = orderRepository.save(order);
 
+        return mapper.toResponse(savedOrder);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse cancelOrder(Long orderId) {
+        Order order = findOrder(orderId);
+
+        OrderStatus currentStatus = order.getStatus();
+
+        order.cancel();
+
+        if (currentStatus == OrderStatus.CONFIRMED
+                || currentStatus == OrderStatus.PROCESSING) {
+
+            Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                    .orElseThrow(() ->
+                            new BusinessException("Main warehouse not found"));
+
+            if (!warehouse.isActive()) {
+                throw new BusinessException("Main warehouse is inactive");
+            }
+
+            for (OrderItem item : order.getItems()) {
+                Inventory inventory = inventoryRepository
+                        .findByProductIdAndWarehouseId(
+                                item.getProductId(),
+                                warehouse.getId()
+                        )
+                        .orElseThrow(() ->
+                                new BusinessException(
+                                        "Inventory not found for product: "
+                                                + item.getProductId()
+                                ));
+
+                inventory.receive(item.getQuantity());
+
+                Inventory savedInventory = inventoryRepository.save(inventory);
+
+                StockMovement movement = StockMovement.create(
+                        item.getProductId(),
+                        warehouse.getId(),
+                        StockMovementType.IN,
+                        item.getQuantity(),
+                        savedInventory.getQuantity(),
+                        "Order cancellation: " + order.getOrderNumber()
+                );
+
+                stockMovementRepository.save(movement);
+            }
+        }
+
+        Order savedOrder = orderRepository.save(order);
         return mapper.toResponse(savedOrder);
     }
 
