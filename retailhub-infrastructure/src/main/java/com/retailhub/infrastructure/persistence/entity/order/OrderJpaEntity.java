@@ -83,8 +83,8 @@ public class OrderJpaEntity extends BaseJpaEntity {
         item.setOrder(this);
     }
 
-    public void clearItems() {
-        items.clear();
+    public void removeItem(OrderItemJpaEntity item) {
+        items.remove(item);
     }
 
     public void update(

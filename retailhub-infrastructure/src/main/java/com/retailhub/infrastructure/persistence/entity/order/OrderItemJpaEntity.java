@@ -93,4 +93,20 @@ public class OrderItemJpaEntity extends BaseJpaEntity {
     public int getQuantity() {
         return quantity;
     }
+
+    public void update(
+            Long productId,
+            String sku,
+            String productName,
+            BigDecimal unitPrice,
+            String currencyCode,
+            int quantity
+    ) {
+        this.productId = productId;
+        this.sku = sku;
+        this.productName = productName;
+        this.unitPrice = unitPrice;
+        this.currencyCode = currencyCode;
+        this.quantity = quantity;
+    }
 }

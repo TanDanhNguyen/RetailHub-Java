@@ -5,10 +5,13 @@ import com.retailhub.domain.valueobject.Money;
 import com.retailhub.domain.order.Order;
 import com.retailhub.domain.order.OrderItem;
 import com.retailhub.domain.order.OrderStatus;
+import com.retailhub.infrastructure.persistence.entity.order.OrderItemJpaEntity;
 import com.retailhub.infrastructure.persistence.entity.order.OrderJpaEntity;
 import com.retailhub.infrastructure.persistence.mapper.order.OrderMapper;
 import com.retailhub.infrastructure.persistence.repository.order.OrderJpaRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +38,9 @@ class OrderRepositoryAdapterTest {
 
     @InjectMocks
     private OrderRepositoryAdapter adapter;
+
+    @Mock
+    private EntityManager entityManager;
 
     @Test
     void shouldSaveNewOrder() {
@@ -59,33 +66,51 @@ class OrderRepositoryAdapterTest {
 
     @Test
     void shouldUpdateExistingOrder() {
+        // Arrange
         Order order = createPersistedOrder(1L);
+
         OrderJpaEntity existingEntity = mock(OrderJpaEntity.class);
+        OrderItemJpaEntity newItemEntity = mock(OrderItemJpaEntity.class);
+
         Order savedOrder = createPersistedOrder(1L);
 
         when(jpaRepository.findById(1L))
                 .thenReturn(Optional.of(existingEntity));
+
+        when(existingEntity.getItems())
+                .thenReturn(new ArrayList<>());
+
+        when(mapper.toJpaEntity(any(OrderItem.class)))
+                .thenReturn(newItemEntity);
+
         when(jpaRepository.saveAndFlush(existingEntity))
                 .thenReturn(existingEntity);
-        when(mapper.toJpaEntity(any(OrderItem.class)))
-                .thenReturn(mock(
-                        com.retailhub.infrastructure.persistence.entity.order.OrderItemJpaEntity.class
-                ));
-        when(mapper.toDomain(existingEntity)).thenReturn(savedOrder);
 
+        when(mapper.toDomain(existingEntity))
+                .thenReturn(savedOrder);
+
+        // Act
         Order result = adapter.save(order);
 
+        // Assert
         assertThat(result.getId()).isEqualTo(1L);
 
         verify(jpaRepository).findById(1L);
+
+        verify(entityManager).lock(
+                existingEntity,
+                LockModeType.OPTIMISTIC_FORCE_INCREMENT
+        );
+
         verify(existingEntity).update(
                 order.getStatus().name(),
                 order.getTotalAmount().amount(),
                 order.getTotalAmount().currency().getCurrencyCode(),
                 order.getNotes()
         );
-        verify(existingEntity).clearItems();
-        verify(existingEntity).addItem(any());
+
+        verify(existingEntity).addItem(newItemEntity);
+
         verify(jpaRepository).saveAndFlush(existingEntity);
         verify(mapper).toDomain(existingEntity);
     }

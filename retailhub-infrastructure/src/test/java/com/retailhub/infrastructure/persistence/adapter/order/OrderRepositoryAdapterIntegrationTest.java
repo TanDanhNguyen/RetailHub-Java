@@ -9,12 +9,18 @@ import com.retailhub.domain.order.Order;
 import com.retailhub.domain.order.OrderItem;
 import com.retailhub.application.port.output.repository.OrderRepository;
 import com.retailhub.infrastructure.InfrastructureTestApplication;
+import com.retailhub.infrastructure.persistence.entity.order.OrderItemJpaEntity;
+import com.retailhub.infrastructure.persistence.entity.order.OrderJpaEntity;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -39,6 +45,12 @@ class OrderRepositoryAdapterIntegrationTest {
     private CategoryRepository categoryRepository;
 
     private Category category;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() {
@@ -175,63 +187,55 @@ class OrderRepositoryAdapterIntegrationTest {
     }
 
     @Test
-    void shouldUpdateOrderAndReplaceItems() {
+    void shouldPreserveOrderItemIdsWhenUpdatingOrder() {
         // Arrange
         Order savedOrder = orderRepository.save(createOrder());
+
+        Long versionBefore = reloadJpaOrder(savedOrder.getId()).version();
 
         Order orderToUpdate = orderRepository.findById(savedOrder.getId())
                 .orElseThrow();
 
-        List<Long> oldProductIds = orderToUpdate.getItems()
+        List<Long> originalItemIds = orderToUpdate.getItems()
                 .stream()
-                .map(OrderItem::getProductId)
+                .map(OrderItem::getId)
                 .toList();
 
-        oldProductIds.forEach(orderToUpdate::removeItem);
-
-        Long newProductId = createProduct("Product C");
-
-        orderToUpdate.addItem(
-                createItem(
-                        newProductId,
-                        "SKU-003",
-                        "Product C",
-                        "100.00",
-                        1
-                )
-        );
-
         // Act
-        Order updatedOrder = orderRepository.save(orderToUpdate);
+        orderRepository.save(orderToUpdate);
 
         // Assert
         Order foundOrder = orderRepository.findById(savedOrder.getId())
                 .orElseThrow();
 
-        assertThat(updatedOrder.getId()).isEqualTo(savedOrder.getId());
-        assertThat(foundOrder.getItems()).hasSize(1);
-        assertThat(foundOrder.getItems().getFirst().getProductId())
-                .isEqualTo(newProductId);
+        OrderSnapshot reloadedEntity = reloadJpaOrder(savedOrder.getId());
 
-        assertThat(foundOrder.getTotalAmount().amount())
-                .isEqualByComparingTo("100.00");
+        List<Long> updatedItemIds = foundOrder.getItems()
+                .stream()
+                .map(OrderItem::getId)
+                .toList();
+
+        assertThat(updatedItemIds)
+                .containsExactlyInAnyOrderElementsOf(originalItemIds);
+
+        assertThat(reloadedEntity.version())
+                .isGreaterThan(versionBefore);
     }
 
     @Test
-    void shouldRemoveOldItemsWhenReplacingOrderItems() {
-
+    void shouldAddNewItemAndPreserveExistingItemIds() {
         // Arrange
         Order savedOrder = orderRepository.save(createOrder());
 
         Order orderToUpdate = orderRepository.findById(savedOrder.getId())
                 .orElseThrow();
 
-        List<Long> oldProductIds = orderToUpdate.getItems()
+        List<Long> originalItemIds = orderToUpdate.getItems()
                 .stream()
-                .map(OrderItem::getProductId)
+                .map(OrderItem::getId)
                 .toList();
 
-        oldProductIds.forEach(orderToUpdate::removeItem);
+        Long versionBefore = reloadJpaOrder(savedOrder.getId()).version();
 
         Long newProductId = createProduct("Product C");
 
@@ -252,10 +256,101 @@ class OrderRepositoryAdapterIntegrationTest {
         Order foundOrder = orderRepository.findById(savedOrder.getId())
                 .orElseThrow();
 
+        OrderSnapshot  reloadedEntity = reloadJpaOrder(savedOrder.getId());
+
+        assertThat(foundOrder.getItems()).hasSize(3);
+
         assertThat(foundOrder.getItems())
-                .extracting(OrderItem::getProductId)
-                .containsExactly(newProductId);
+                .filteredOn(item -> originalItemIds.contains(item.getId()))
+                .extracting(OrderItem::getId)
+                .containsExactlyInAnyOrderElementsOf(originalItemIds);
+
+        OrderItem addedItem = foundOrder.getItems()
+                .stream()
+                .filter(item -> item.getProductId().equals(newProductId))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(addedItem.getId()).isNotNull();
+        assertThat(addedItem.getId()).isNotIn(originalItemIds);
+
+        assertThat(reloadedEntity.version())
+                .isGreaterThan(versionBefore);
     }
+
+    @Test
+    void shouldRemoveOnlyDeletedItemAndPreserveRemainingItemIds() {
+        // Arrange
+        Order savedOrder = orderRepository.save(createOrder());
+
+        Order orderToUpdate = orderRepository.findById(savedOrder.getId())
+                .orElseThrow();
+
+        Long removedItemId = orderToUpdate.getItems().getFirst().getId();
+        Long remainingItemId = orderToUpdate.getItems().get(1).getId();
+
+        Long removedProductId = orderToUpdate.getItems().getFirst().getProductId();
+
+        Long versionBefore = reloadJpaOrder(savedOrder.getId()).version();
+
+        orderToUpdate.removeItem(removedProductId);
+
+        // Act
+        orderRepository.save(orderToUpdate);
+
+        // Assert
+        Order foundOrder = orderRepository.findById(savedOrder.getId())
+                .orElseThrow();
+
+        OrderSnapshot  reloadedEntity = reloadJpaOrder(savedOrder.getId());
+
+        assertThat(foundOrder.getItems()).hasSize(1);
+
+        assertThat(foundOrder.getItems().getFirst().getId())
+                .isEqualTo(remainingItemId);
+
+        assertThat(foundOrder.getItems())
+                .extracting(OrderItem::getId)
+                .doesNotContain(removedItemId);
+
+        assertThat(reloadedEntity.itemIds())
+                .containsExactly(remainingItemId);
+
+        assertThat(reloadedEntity.version())
+                .isGreaterThan(versionBefore);
+    }
+
+    private OrderSnapshot reloadJpaOrder(Long orderId) {
+        TransactionTemplate transactionTemplate =
+                new TransactionTemplate(transactionManager);
+
+        return transactionTemplate.execute(status -> {
+            entityManager.clear();
+
+            OrderJpaEntity entity =
+                    entityManager.find(OrderJpaEntity.class, orderId);
+
+            if (entity == null) {
+                throw new AssertionError("Order not found: " + orderId);
+            }
+
+            List<Long> itemIds = entity.getItems()
+                    .stream()
+                    .map(OrderItemJpaEntity::getId)
+                    .toList();
+
+            return new OrderSnapshot(
+                    entity.getVersion(),
+                    itemIds
+            );
+        });
+    }
+
+    private record OrderSnapshot(
+            Long version,
+            List<Long> itemIds
+    ) {}
+
 
     private Order createOrder() {
 

@@ -34,7 +34,9 @@ public class StockMovementRepositoryAdapter implements StockMovementRepository {
             );
         }
 
-        var saved = jpaRepository.save(mapper.toEntity(stockMovement));
+        var saved = jpaRepository.saveAndFlush(
+                mapper.toEntity(stockMovement)
+        );
         return mapper.toDomain(saved);
     }
 

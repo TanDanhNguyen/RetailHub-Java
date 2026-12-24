@@ -20,6 +20,7 @@ import com.retailhub.domain.order.OrderStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -146,7 +147,7 @@ public class OrderApplicationService implements
             );
         }
 
-        for (OrderItem item : order.getItems()) {
+        for (OrderItem item : getItemsInStableOrder(order)) {
             Inventory inventory = inventoryRepository
                     .findByProductIdAndWarehouseId(
                             item.getProductId(),
@@ -205,7 +206,7 @@ public class OrderApplicationService implements
                 throw new BusinessException("Main warehouse is inactive");
             }
 
-            for (OrderItem item : order.getItems()) {
+            for (OrderItem item : getItemsInStableOrder(order)) {
                 Inventory inventory = inventoryRepository
                         .findByProductIdAndWarehouseId(
                                 item.getProductId(),
@@ -238,6 +239,13 @@ public class OrderApplicationService implements
         return mapper.toResponse(savedOrder);
     }
 
+
+    private List<OrderItem> getItemsInStableOrder(Order order) {
+        return order.getItems()
+                .stream()
+                .sorted(Comparator.comparing(OrderItem::getProductId))
+                .toList();
+    }
 
     private Order findOrder(Long orderId) {
         return orderRepository.findById(orderId)

@@ -43,8 +43,8 @@ import static org.mockito.Mockito.doThrow;
 import java.util.Optional;
 import java.util.concurrent.Future;
 
-import org.mockito.invocation.InvocationOnMock;
-import org.mockito.stubbing.Answer;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 
 import static org.mockito.Mockito.doAnswer;
 
@@ -702,6 +702,132 @@ class OrderApiIntegrationTest {
         }
     }
 
+    @Test
+    void shouldPreventConcurrentMultiItemOrdersFromCausingInventoryInconsistency()
+            throws Exception {
+
+        // Arrange
+        Product productA = createProduct();
+        Product productB = createProduct();
+
+        // Both orders deliberately add Product B before Product A.
+        Order orderA = createPendingMultiItemOrder(
+                productB, productA, 2
+        );
+
+        Order orderB = createPendingMultiItemOrder(
+                productB, productA, 2
+        );
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        Inventory inventoryA = inventoryRepository.save(
+                new Inventory(productA.getId(), warehouse.getId(), 10)
+        );
+
+        Inventory inventoryB = inventoryRepository.save(
+                new Inventory(productB.getId(), warehouse.getId(), 10)
+        );
+
+        CountDownLatch bothReadInventory = new CountDownLatch(2);
+        CountDownLatch allowUpdate = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            Optional<Inventory> result =
+                    (Optional<Inventory>) invocation.callRealMethod();
+
+            if (result.isPresent()) {
+                bothReadInventory.countDown();
+
+                if (!allowUpdate.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException(
+                            "Timed out waiting for concurrent inventory reads"
+                    );
+                }
+            }
+
+            return result;
+
+        }).when(inventoryRepository).findByProductIdAndWarehouseId(
+                anyLong(),
+                eq(warehouse.getId())
+        );
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            // Act
+            Future<Integer> first = executor.submit(
+                    () -> confirmOrderConcurrently(orderA.getId())
+            );
+
+            Future<Integer> second = executor.submit(
+                    () -> confirmOrderConcurrently(orderB.getId())
+            );
+
+            assertThat(bothReadInventory.await(15, TimeUnit.SECONDS))
+                    .isTrue();
+
+            allowUpdate.countDown();
+
+            int firstStatus = first.get(30, TimeUnit.SECONDS);
+            int secondStatus = second.get(30, TimeUnit.SECONDS);
+
+            // Assert: exactly one confirmation succeeds.
+            assertThat(List.of(firstStatus, secondStatus))
+                    .containsExactlyInAnyOrder(200, 409);
+
+            // Both inventories must be updated atomically.
+            Inventory persistedA = inventoryRepository.findById(
+                    inventoryA.getId()
+            ).orElseThrow();
+
+            Inventory persistedB = inventoryRepository.findById(
+                    inventoryB.getId()
+            ).orElseThrow();
+
+            assertThat(persistedA.getQuantity()).isEqualTo(8);
+            assertThat(persistedB.getQuantity()).isEqualTo(8);
+
+            // Exactly one order must be confirmed.
+            Order persistedOrderA = orderRepository.findById(orderA.getId())
+                    .orElseThrow();
+
+            Order persistedOrderB = orderRepository.findById(orderB.getId())
+                    .orElseThrow();
+
+            assertThat(List.of(
+                    persistedOrderA.getStatus(),
+                    persistedOrderB.getStatus()
+            )).containsExactlyInAnyOrder(
+                    OrderStatus.CONFIRMED,
+                    OrderStatus.PENDING
+            );
+
+            // Exactly two OUT movements must exist.
+            List<StockMovement> movementsA =
+                    stockMovementRepository.findByProductId(productA.getId());
+
+            List<StockMovement> movementsB =
+                    stockMovementRepository.findByProductId(productB.getId());
+
+            assertThat(movementsA).hasSize(1);
+            assertThat(movementsB).hasSize(1);
+
+            assertThat(movementsA.getFirst().getQuantityChange()).isEqualTo(-2);
+            assertThat(movementsA.getFirst().getQuantityAfter()).isEqualTo(8);
+
+            assertThat(movementsB.getFirst().getQuantityChange()).isEqualTo(-2);
+            assertThat(movementsB.getFirst().getQuantityAfter()).isEqualTo(8);
+
+        } finally {
+            allowUpdate.countDown();
+            executor.shutdownNow();
+        }
+    }
+
     private Order findOrderByCustomerId(Long customerId) {
         return orderRepository.findByCustomerId(customerId)
                 .stream()
@@ -730,6 +856,188 @@ class OrderApiIntegrationTest {
                         Money.of(new BigDecimal("100.00"), "USD")
                 )
         );
+    }
+
+    @Test
+    void shouldHandleConcurrentOrderConfirmationAndCancellation() throws Exception {
+
+        // Arrange
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 2);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        Inventory inventory = inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 10)
+        );
+
+        CountDownLatch bothRequestsStarted = new CountDownLatch(2);
+        CountDownLatch allowRequests = new CountDownLatch(1);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            // Act
+            Future<Integer> confirmResult = executor.submit(() -> {
+                bothRequestsStarted.countDown();
+                if (!allowRequests.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start confirmation");
+                }
+                return confirmOrderConcurrently(order.getId());
+            });
+
+            Future<Integer> cancelResult = executor.submit(() -> {
+                bothRequestsStarted.countDown();
+                if (!allowRequests.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start cancellation");
+                }
+                return cancelOrderConcurrently(order.getId());
+            });
+
+            assertThat(bothRequestsStarted.await(15, TimeUnit.SECONDS)).isTrue();
+            allowRequests.countDown();
+
+            int confirmStatus = confirmResult.get(30, TimeUnit.SECONDS);
+            int cancelStatus = cancelResult.get(30, TimeUnit.SECONDS);
+
+            // Assert
+            assertThat(List.of(confirmStatus, cancelStatus))
+                    .containsExactlyInAnyOrder(200, 409);
+
+            Order persistedOrder = orderRepository.findById(order.getId())
+                    .orElseThrow();
+
+            Inventory persistedInventory = inventoryRepository.findById(inventory.getId())
+                    .orElseThrow();
+
+            List<StockMovement> movements =
+                    stockMovementRepository.findByProductId(product.getId());
+
+            if (confirmStatus == 200) {
+                assertThat(persistedOrder.getStatus())
+                        .isEqualTo(OrderStatus.CONFIRMED);
+
+                assertThat(persistedInventory.getQuantity()).isEqualTo(8);
+
+                assertThat(movements).hasSize(1);
+                assertThat(movements.getFirst().getType())
+                        .isEqualTo(StockMovementType.OUT);
+                assertThat(movements.getFirst().getQuantityChange()).isEqualTo(-2);
+            } else {
+                assertThat(persistedOrder.getStatus())
+                        .isEqualTo(OrderStatus.CANCELLED);
+
+                assertThat(persistedInventory.getQuantity()).isEqualTo(10);
+                assertThat(movements).isEmpty();
+            }
+        } finally {
+            allowRequests.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldRestoreInventoryOnlyOnceWhenOrderIsCancelledConcurrently()
+            throws Exception {
+
+        // Arrange
+        Product product = createProduct();
+        Order order = createPendingOrderWithItem(product, 2);
+
+        Warehouse warehouse = warehouseRepository.findByCode("MAIN")
+                .orElseThrow();
+
+        Inventory inventory = inventoryRepository.save(
+                new Inventory(product.getId(), warehouse.getId(), 10)
+        );
+
+        // Confirm first: inventory 10 -> 8, movement OUT -2.
+        mockMvc.perform(
+                post("/api/v1/orders/{id}/confirm", order.getId())
+                        .with(user("order-test-user").roles("MANAGER"))
+        ).andExpect(status().isOk());
+
+        CountDownLatch bothRequestsStarted = new CountDownLatch(2);
+        CountDownLatch allowRequests = new CountDownLatch(1);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            // Act
+            Future<Integer> first = executor.submit(() -> {
+                bothRequestsStarted.countDown();
+
+                if (!allowRequests.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start cancellation");
+                }
+
+                return cancelOrderConcurrently(order.getId());
+            });
+
+            Future<Integer> second = executor.submit(() -> {
+                bothRequestsStarted.countDown();
+
+                if (!allowRequests.await(15, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to start cancellation");
+                }
+
+                return cancelOrderConcurrently(order.getId());
+            });
+
+            assertThat(bothRequestsStarted.await(15, TimeUnit.SECONDS))
+                    .isTrue();
+
+            allowRequests.countDown();
+
+            int firstStatus = first.get(30, TimeUnit.SECONDS);
+            int secondStatus = second.get(30, TimeUnit.SECONDS);
+
+            // Assert: only one cancellation succeeds.
+            assertThat(List.of(firstStatus, secondStatus))
+                    .containsExactlyInAnyOrder(200, 409);
+
+            Order persistedOrder = orderRepository.findById(order.getId())
+                    .orElseThrow();
+
+            assertThat(persistedOrder.getStatus())
+                    .isEqualTo(OrderStatus.CANCELLED);
+
+            Inventory persistedInventory = inventoryRepository.findById(
+                    inventory.getId()
+            ).orElseThrow();
+
+            // Initial 10 -> confirm 8 -> cancel 10.
+            assertThat(persistedInventory.getQuantity()).isEqualTo(10);
+
+            List<StockMovement> movements =
+                    stockMovementRepository.findByProductId(product.getId());
+
+            assertThat(movements).hasSize(2);
+
+            assertThat(movements)
+                    .extracting(StockMovement::getType)
+                    .containsExactlyInAnyOrder(
+                            StockMovementType.OUT,
+                            StockMovementType.IN
+                    );
+
+            assertThat(movements)
+                    .extracting(StockMovement::getQuantityChange)
+                    .containsExactlyInAnyOrder(-2, 2);
+
+            assertThat(movements)
+                    .filteredOn(movement ->
+                            movement.getType() == StockMovementType.IN)
+                    .singleElement()
+                    .satisfies(movement ->
+                            assertThat(movement.getQuantityAfter()).isEqualTo(10)
+                    );
+
+        } finally {
+            allowRequests.countDown();
+            executor.shutdownNow();
+        }
     }
 
     private Long uniqueCustomerId() {
@@ -777,13 +1085,51 @@ class OrderApiIntegrationTest {
             conflictCount.incrementAndGet();
         }
     }
+
+    private int cancelOrderConcurrently(Long orderId) throws Exception {
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/orders/{id}/cancel", orderId)
+                                .with(user("order-test-user").roles("MANAGER"))
+                )
+                .andReturn();
+
+        return result.getResponse().getStatus();
+    }
     private int confirmOrderConcurrently(Long orderId) throws Exception {
-        return mockMvc.perform(
+        MvcResult result = mockMvc.perform(
                         post("/api/v1/orders/{id}/confirm", orderId)
                                 .with(user("order-test-user").roles("MANAGER"))
                 )
-                .andReturn()
-                .getResponse()
-                .getStatus();
+                .andReturn();
+
+        return result.getResponse().getStatus();
+    }
+    private Order createPendingMultiItemOrder(
+            Product firstProduct,
+            Product secondProduct,
+            int quantity
+    ) throws Exception {
+
+        Order order = createOrder(uniqueCustomerId());
+
+        order.addItem(new OrderItem(
+                firstProduct.getId(),
+                firstProduct.getSku(),
+                firstProduct.getName(),
+                firstProduct.getPrice(),
+                quantity
+        ));
+
+        order.addItem(new OrderItem(
+                secondProduct.getId(),
+                secondProduct.getSku(),
+                secondProduct.getName(),
+                secondProduct.getPrice(),
+                quantity
+        ));
+
+        order.submit();
+
+        return orderRepository.save(order);
     }
 }
